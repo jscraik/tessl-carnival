@@ -37,12 +37,9 @@ export const palette = {
   leafLight: '#d0485a',
   shadow: 'rgba(40, 56, 80, 0.22)',
 
-  /** The strongest red, kept for the heart tree's leaves. */
+  /** The strongest red, kept for the heart tree's leaves (`leaf`). */
   red: colors.stripeA,
   redShade: '#8a1c2c',
-  /** A weirwood's bone-white bark. */
-  bark: '#ece7dc',
-  barkShade: '#c4bcae',
   /** Plain undyed and plant-dyed wool, for the stall awnings. */
   wool: ['#7d8a78', '#8c7a62', '#6f7f93', '#9a8466'],
   woolShade: ['#636f60', '#71614c', '#58667a', '#7c6950'],

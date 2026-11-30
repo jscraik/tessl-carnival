@@ -26,6 +26,10 @@ function at(x: number, y: number, z = 0): Pt {
   return [s.x, s.y - z];
 }
 
+/** Screen size of a one-tile radius circle lying on the ground. */
+const ISO_RX = 16 * Math.SQRT2;
+const ISO_RY = 8 * Math.SQRT2;
+
 function poly(ctx: Ctx, points: readonly Pt[], color: string) {
   ctx.fillStyle = color;
   ctx.beginPath();
@@ -631,7 +635,7 @@ export function drawFrontWall(ctx: Ctx, map: MidwayMap) {
   stoneWall(ctx, { x: map.avenueX + 2, y: h, w: map.width - map.avenueX - 3, h: 1 });
 }
 
-// ── Stripes and round roofs ───────────────────────────────────────────────
+// ── Striped canvas ────────────────────────────────────────────────────────
 
 interface Stripes {
   a: string;
@@ -640,9 +644,9 @@ interface Stripes {
   bShade: string;
 }
 
-const RED: Stripes = {
-  a: palette.red,
-  aShade: palette.redShade,
+const GOLD: Stripes = {
+  a: palette.straw,
+  aShade: palette.strawShade,
   b: palette.cream,
   bShade: palette.creamShade,
 };
@@ -653,55 +657,23 @@ const BLUE: Stripes = {
   bShade: palette.creamShade,
 };
 
-function rimPoint(c: Pt, r: number, angle: number, z: number): Pt {
-  return [c[0] + Math.cos(angle) * r * ISO_RX, c[1] + Math.sin(angle) * r * ISO_RY - z];
-}
+// ── The courtyard's buildings and the godswood ────────────────────────────
 
-/** A striped, slightly domed cone roof. `turn` spins the stripes. */
-function dome(
-  ctx: Ctx,
-  c: Pt,
-  r: number,
-  z: number,
-  h: number,
-  colors: Stripes,
-  turn = 0,
-  count = 16,
-) {
-  const apex: Pt = [c[0], c[1] - z - h];
-  const wedges = Array.from({ length: count }, (_, k) => {
-    const a0 = turn + (k / count) * Math.PI * 2;
-    const a1 = turn + ((k + 1) / count) * Math.PI * 2;
-    return { k, a0, a1, mid: (a0 + a1) / 2 };
-  }).sort((p, q) => Math.sin(p.mid) - Math.sin(q.mid));
-  for (const { k, a0, a1, mid } of wedges) {
-    const control = (angle: number) => rimPoint(c, r * 0.92, angle, z + h * 0.6);
-    const start = rimPoint(c, r, a0, z);
-    const end = rimPoint(c, r, a1, z);
-    const c0 = control(a0);
-    const c1 = control(a1);
-    ctx.beginPath();
-    ctx.moveTo(apex[0], apex[1]);
-    ctx.quadraticCurveTo(c0[0], c0[1], start[0], start[1]);
-    for (let i = 1; i <= 3; i++) {
-      const p = rimPoint(c, r, lerp(a0, a1, i / 3), z);
-      ctx.lineTo(p[0], p[1]);
-    }
-    ctx.lineTo(end[0], end[1]);
-    ctx.quadraticCurveTo(c1[0], c1[1], apex[0], apex[1]);
-    const shade = Math.cos(mid) > 0.45;
-    ctx.fillStyle =
-      k % 2 === 0 ? (shade ? colors.aShade : colors.a) : shade ? colors.bShade : colors.b;
-    ctx.fill();
+/** Courses of stone along the two faces of a box that face the viewer. */
+function courses(ctx: Ctx, x: number, y: number, w: number, d: number, heights: readonly number[]) {
+  ctx.strokeStyle = palette.stoneDark;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  for (const z of heights) {
+    const a = at(x, y + d, z);
+    const b = at(x + w, y + d, z);
+    const c = at(x + w, y, z);
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.lineTo(c[0], c[1]);
   }
+  ctx.stroke();
 }
-
-function knob(ctx: Ctx, x: number, y: number) {
-  oval(ctx, x, y, 3, 3, palette.gold);
-  oval(ctx, x - 1, y - 1, 1.2, 1.2, palette.cream);
-}
-
-// ── The courtyard: timber halls and the heart tree ────────────────────────
 
 interface Hall {
   /** The ridge runs from u0 to u1, and the gable end at u1 faces us. */
@@ -1120,75 +1092,6 @@ function heartTree(ctx: Ctx, prop: Prop, t: number) {
   ])
     stroke(
       ctx,
-      [at(x1, a, footing), at(x1, b, footing), at(x1, b, wall - 3), at(x1, a, wall - 3)],
-      palette.woodLight,
-    );
-    stroke(ctx, [at(x1, a, footing + 1), at(x1, b, wall - 4)], palette.woodDark, 1);
-  }
-  poly(
-    ctx,
-    [
-      at(x1, ym + 0.22, wall + 6),
-      at(x1, ym - 0.22, wall + 6),
-      at(x1, ym - 0.22, wall + 16),
-      at(x1, ym + 0.22, wall + 16),
-    ],
-    palette.opening,
-  );
-  const beam = at(x1, ym, wall + 20);
-  stroke(ctx, [beam, [beam[0] + 8, beam[1] + 4]], palette.woodDark, 2.4);
-  stroke(
-    ctx,
-    [
-      [beam[0] + 7, beam[1] + 4],
-      [beam[0] + 7, beam[1] + 14],
-    ],
-    palette.woodDark,
-    0.6,
-  );
-
-  snowRoof(
-    ctx,
-    [
-      at(x0 - 0.15, y1 + eave, wall - 4),
-      at(x1 + 0.15, y1 + eave, wall - 4),
-      at(x1 + 0.15, ym, wall + roof),
-      at(x0 - 0.15, ym, wall + roof),
-    ],
-    [at(x0 - 0.15, y1 + eave, wall - 4), at(x1 + 0.15, y1 + eave, wall - 4)],
-  );
-  stroke(
-    ctx,
-    [
-      at(x1 + 0.15, y1 + eave, wall - 4),
-      at(x1 + 0.15, ym, wall + roof),
-      at(x1 + 0.15, y0 - eave, wall - 4),
-    ],
-    palette.woodDark,
-    2,
-  );
-  // Snow banked against the foot of the doors.
-  const foot = at(x1 + 0.1, ym, 0);
-  oval(ctx, foot[0] + 2, foot[1], 9, 3, palette.snow);
-}
-
-/**
- * The heart tree: a weirwood with bone-white bark, a face carved in its trunk
- * and a crown of dark red leaves, standing alone in the godswood.
- */
-function heartTree(ctx: Ctx, prop: Prop, t: number) {
-  const [x, y] = at(prop.x + prop.w / 2, prop.y + prop.h / 2);
-  oval(ctx, x + 10, y + 3, 36, 12, palette.shadow);
-  // Roots spreading over the snow.
-  for (const [dx, dy] of [
-    [-14, 3],
-    [-9, 6],
-    [10, 5],
-    [15, 2],
-    [3, 7],
-  ])
-    stroke(
-      ctx,
       [
         [x + kx, y + ky],
         [x + kx + 1, y + ky - 3],
@@ -1266,6 +1169,238 @@ function heartTree(ctx: Ctx, prop: Prop, t: number) {
     const fall = (t * 10 + i * 23) % 60;
     oval(ctx, x - 20 + i * 18 + Math.sin(t * 2 + i) * 4, y - 48 + fall, 1.6, 1, palette.leaf);
   }
+}
+
+/** One tile of the godswood's low stone wall, running along x (variant 0) or y (variant 1). */
+function lowWall(ctx: Ctx, prop: Prop) {
+  const alongX = prop.variant === 0;
+  const x = alongX ? prop.x : prop.x + 0.32;
+  const y = alongX ? prop.y + 0.32 : prop.y;
+  const w = alongX ? 1 : 0.36;
+  const d = alongX ? 0.36 : 1;
+  box(ctx, x, y, w, d, 0, 9, palette.stoneShade, palette.stoneShade, palette.stoneDark);
+  courses(ctx, x, y, w, d, [4.5]);
+  box(
+    ctx,
+    x - 0.03,
+    y - 0.03,
+    w + 0.06,
+    d + 0.06,
+    9,
+    1.5,
+    palette.snowLight,
+    palette.snow,
+    palette.snowShade,
+  );
+}
+
+/** A cask on its side or standing, in plane-local pixels round (0, 0). */
+function cask(ctx: Ctx, x: number, y: number, r: number) {
+  oval(ctx, x, y, r, r * 1.2, palette.wood);
+  oval(ctx, x - r * 0.25, y, r * 0.6, r * 1.1, palette.woodLight);
+  for (const dy of [-0.6, 0.6]) {
+    ctx.fillStyle = palette.metalShade;
+    ctx.fillRect(x - r, y + dy * r - 0.6, r * 2, 1.2);
+  }
+}
+
+/** What's stacked beside a stall: flour sacks, split firewood, or staves and hoops. */
+function supplies(ctx: Ctx, prop: Prop) {
+  const kind = prop.variant % SUPPLY_KINDS.length;
+  const [cx, cy] = at(prop.x + 0.5, prop.y + 0.5);
+  oval(ctx, cx + 3, cy + 1, 12, 4, palette.shadow);
+  if (kind === 0) {
+    // Flour sacks, slumped against each other.
+    for (const [dx, dy] of [
+      [-5, 0],
+      [5, 1],
+      [0, -7],
+    ]) {
+      oval(ctx, cx + dx, cy + dy - 5, 5.5, 6.5, palette.creamShade);
+      oval(ctx, cx + dx - 1, cy + dy - 6, 4.2, 5.4, palette.cream);
+      stroke(
+        ctx,
+        [
+          [cx + dx - 1.5, cy + dy - 11.5],
+          [cx + dx + 1.5, cy + dy - 11.5],
+        ],
+        palette.woodDark,
+        1,
+      );
+    }
+  } else if (kind === 1) {
+    // Split firewood, stacked under a cap of snow, and the chopping block.
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < 4 - row; i++) {
+        const lx = cx - 9 + row * 3 + i * 6;
+        const ly = cy - 3 - row * 5;
+        oval(ctx, lx, ly, 3, 2.6, palette.woodDark);
+        oval(ctx, lx, ly, 2.1, 1.8, palette.woodLight);
+      }
+    }
+    oval(ctx, cx, cy - 18, 8, 2.2, palette.snow);
+    box(
+      ctx,
+      prop.x + 0.7,
+      prop.y + 0.62,
+      0.2,
+      0.2,
+      0,
+      5,
+      palette.woodLight,
+      palette.wood,
+      palette.woodDark,
+    );
+    const blade = at(prop.x + 0.8, prop.y + 0.72, 5);
+    stroke(ctx, [blade, [blade[0] + 4, blade[1] - 9]], palette.woodLight, 1.2);
+    poly(
+      ctx,
+      [blade, [blade[0] - 3, blade[1] - 2], [blade[0] - 2, blade[1] + 1.5]],
+      palette.metalShade,
+    );
+  } else {
+    // Staves leaning on a finished cask, and iron hoops waiting to go on.
+    for (let i = 0; i < 5; i++)
+      stroke(
+        ctx,
+        [
+          [cx - 9 + i * 1.6, cy],
+          [cx - 6 + i * 2, cy - 16],
+        ],
+        palette.woodLight,
+        1.4,
+      );
+    cask(ctx, cx + 4, cy - 6, 5.5);
+    ctx.strokeStyle = palette.metalShade;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(cx - 2, cy + 1, 6, 2.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+/** A market stall: a baker's table, a steaming broth pot, or a cooper's cart of casks. */
+function cart(ctx: Ctx, prop: Prop, t: number) {
+  const kind = prop.variant % CART_KINDS.length;
+  const look = visitorLook(prop.x + prop.y);
+  // The stallholder stands behind it.
+  const vendor = at(prop.x + 0.5, prop.y + 0.12);
+  person(ctx, vendor[0], vendor[1], { ...look, cap: palette.woolShade[kind] });
+  const [cx, cy] = at(prop.x + 0.5, prop.y + 0.55);
+
+  if (kind === 0) {
+    // A trestle table of loaves under a cloth.
+    const x = prop.x + 0.12;
+    const y = prop.y + 0.32;
+    poly(ctx, rectPoints({ x: x + 0.15, y: y + 0.15, w: 0.76, h: 0.42 }), palette.shadow);
+    for (const lx of [x + 0.06, x + 0.68])
+      box(
+        ctx,
+        lx,
+        y + 0.1,
+        0.04,
+        0.24,
+        0,
+        12,
+        palette.woodDark,
+        palette.woodDark,
+        palette.woodDark,
+      );
+    box(ctx, x, y, 0.76, 0.42, 12, 2, palette.cream, palette.creamShade, palette.creamShade);
+    const top = at(x + 0.38, y + 0.21, 14);
+    for (let i = 0; i < 5; i++) {
+      const lx = top[0] - 10 + i * 5;
+      const ly = top[1] - 1 + (i % 2) * 2;
+      oval(ctx, lx, ly, 3.6, 2.2, palette.goldShade);
+      oval(ctx, lx - 0.8, ly - 0.8, 2.2, 1.1, palette.straw);
+    }
+    oval(ctx, top[0] + 10, top[1] - 4, 4, 3, palette.strawShade);
+  } else if (kind === 1) {
+    // An iron pot on a tripod over the fire, steaming.
+    oval(ctx, cx + 2, cy + 1, 12, 4, palette.shadow);
+    for (const dx of [-9, 9, 0])
+      stroke(
+        ctx,
+        [
+          [cx + dx, cy + (dx === 0 ? -3 : 2)],
+          [cx, cy - 26],
+        ],
+        palette.woodDark,
+        1.4,
+      );
+    const flicker = Math.sin(t * 11) * 1.2;
+    poly(
+      ctx,
+      [
+        [cx - 6, cy],
+        [cx + 6, cy],
+        [cx + 2, cy - 7 - flicker],
+        [cx, cy - 4],
+        [cx - 3, cy - 8 + flicker],
+      ],
+      palette.goldShade,
+    );
+    poly(
+      ctx,
+      [
+        [cx - 3, cy],
+        [cx + 3, cy],
+        [cx, cy - 5 - flicker],
+      ],
+      palette.gold,
+    );
+    stroke(
+      ctx,
+      [
+        [cx, cy - 26],
+        [cx, cy - 20],
+      ],
+      palette.ink,
+      0.8,
+    );
+    oval(ctx, cx, cy - 12, 8, 7, palette.ink);
+    oval(ctx, cx, cy - 18, 8, 2.4, palette.greyShade);
+    oval(ctx, cx, cy - 18, 6.5, 1.6, palette.woodLight);
+    for (let i = 0; i < 3; i++) {
+      const age = (t * 0.5 + i / 3) % 1;
+      ctx.save();
+      ctx.globalAlpha *= 0.8 * (1 - age);
+      oval(
+        ctx,
+        cx + Math.sin(age * 5 + i) * 3,
+        cy - 22 - age * 20,
+        2.5 + age * 4,
+        2 + age * 2.5,
+        palette.snowLight,
+      );
+      ctx.restore();
+    }
+  } else {
+    // A two-wheeled handcart with casks lashed on.
+    const x = prop.x + 0.1;
+    const y = prop.y + 0.3;
+    poly(ctx, rectPoints({ x: x + 0.15, y: y + 0.15, w: 0.8, h: 0.45 }), palette.shadow);
+    box(ctx, x, y, 0.8, 0.45, 7, 4, palette.woodLight, palette.wood, palette.woodDark);
+    stroke(ctx, [at(x + 0.8, y + 0.22, 9), at(x + 1.05, y + 0.22, 3)], palette.woodDark, 1.6);
+    const [wx, wy] = at(x + 0.4, y + 0.47, 6);
+    wheel(ctx, wx, wy, 6);
+    const deck = at(x + 0.4, y + 0.22, 11);
+    onPlane(ctx, deck, () => {
+      cask(ctx, -6, -5, 5);
+      cask(ctx, 5, -5, 5);
+      cask(ctx, 0, -14, 4.6);
+    });
+  }
+
+  // A painted board over the stall, with what it sells.
+  const sign = at(prop.x + 0.5, prop.y + 0.5, 42);
+  onPlane(ctx, sign, () =>
+    signBoard(ctx, CART_KINDS[kind].toUpperCase(), 30, 9, {
+      board: palette.board,
+      edge: palette.woodDark,
+      text: palette.ink,
+    }),
+  );
 }
 
 // ── Square things ─────────────────────────────────────────────────────────
@@ -1582,46 +1717,6 @@ function planter(ctx: Ctx, prop: Prop) {
   oval(ctx, c[0] + 3, c[1] - 13, 5, 5, palette.pineDark);
   oval(ctx, c[0], c[1] - 17, 5, 5, palette.pineLight);
   oval(ctx, c[0] - 1, c[1] - 20, 4, 2, palette.snow);
-}
-
-function balloons(ctx: Ctx, prop: Prop, t: number) {
-  const c = at(prop.x + 0.5, prop.y + 0.5);
-  oval(ctx, c[0] + 2, c[1] + 1, 5, 2, palette.shadow);
-  box(
-    ctx,
-    prop.x + 0.42,
-    prop.y + 0.42,
-    0.16,
-    0.16,
-    0,
-    4,
-    palette.grey,
-    palette.greyShade,
-    palette.greyShade,
-  );
-  for (let i = 0; i < 3; i++) {
-    const bob = Math.sin(t * 1.8 + i + prop.x) * 1.5;
-    const bx = c[0] - 6 + i * 6;
-    const by = c[1] - 40 - (i === 1 ? 7 : 0) + bob;
-    const color = palette.balloons[(i + prop.x) % palette.balloons.length];
-    ctx.strokeStyle = palette.metalShade;
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(c[0], c[1] - 4);
-    ctx.quadraticCurveTo(bx, by + 18, bx, by + 7);
-    ctx.stroke();
-    oval(ctx, bx, by, 5, 6.5, color);
-    oval(ctx, bx - 1.8, by - 2.5, 1.4, 2, 'rgba(255,255,255,0.6)');
-    poly(
-      ctx,
-      [
-        [bx - 1, by + 7],
-        [bx + 1, by + 7],
-        [bx, by + 6],
-      ],
-      color,
-    );
-  }
 }
 
 /** How high the top of a bunting pole is. */
@@ -2078,11 +2173,12 @@ export function boothHitBounds(slot: BoothSlot): Box {
 }
 
 const PROP_HEIGHTS: Record<Prop['kind'], number> = {
-  'great-hall': 110,
-  storehouse: 60,
-  'heart-tree': 64,
+  'great-hall': 96,
+  storehouse: 78,
   'peaked-tent': 56,
   'lean-to': 60,
+  'heart-tree': 92,
+  'low-wall': 12,
   wagon: 38,
   cart: 50,
   'ticket-booth': 46,
@@ -2324,12 +2420,14 @@ export function drawProp(ctx: Ctx, prop: Prop, t: number) {
       return greatHall(ctx, prop, t);
     case 'storehouse':
       return storehouse(ctx, prop);
-    case 'heart-tree':
-      return heartTree(ctx, prop, t);
     case 'peaked-tent':
       return peakedTent(ctx, prop, t);
     case 'lean-to':
       return leanTo(ctx, prop);
+    case 'heart-tree':
+      return heartTree(ctx, prop, t);
+    case 'low-wall':
+      return lowWall(ctx, prop);
     case 'wagon':
       return wagon(ctx, prop);
     case 'cart':
@@ -2343,7 +2441,7 @@ export function drawProp(ctx: Ctx, prop: Prop, t: number) {
     case 'supplies':
       return supplies(ctx, prop);
     case 'bunting-pole':
-      return buntingPole(ctx, prop);
+      return buntingPole(ctx, prop, t);
   }
 }
 
