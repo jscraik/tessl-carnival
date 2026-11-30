@@ -41,15 +41,13 @@ export type PropKind =
   | 'peaked-tent'
   | 'lean-to'
   | 'heart-tree'
-  | 'low-wall'
   | 'wagon'
   | 'cart'
   | 'ticket-booth'
   | 'bench'
   | 'planter'
-  | 'supplies'
-  | 'bunting-pole'
-  | 'billboard';
+  | 'balloons'
+  | 'bunting-pole';
 
 export interface Prop extends Rect {
   kind: PropKind;
@@ -116,8 +114,8 @@ export function seededRandom(seed: number): () => number {
 /**
  * Lays out the midway for a list of games. Booths line both sides of the
  * avenue, two per row starting by the gate, and the avenue grows as games are
- * added. Slots without a game become "coming soon" booths. Tents, rides and
- * carts fill the space around them.
+ * added. Slots without a game become "coming soon" booths. Timber halls, the
+ * heart tree, stalls and carts fill the space around them.
  */
 export function layoutMidway(gameIds: readonly string[]): MidwayMap {
   const rows = Math.max(MIN_ROWS, Math.ceil(gameIds.length / 2));
@@ -160,8 +158,7 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     block({ x, y, w, h });
   };
 
-  // Along the back: the great hall against the far wall at the head of the
-  // avenue, with storehouses and the archery shelter either side.
+  // Along the back: storehouses and stalls round the great hall at the head of the avenue.
   add('storehouse', 1, 1, 4, 4, 0);
   add('lean-to', 6, 1, 4, 3);
   add('great-hall', AVENUE_X - 1, 1, 4, 4);
@@ -204,8 +201,6 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
 
   // Beside the booths: the market stalls, each with its supplies stacked by it.
   const side = FIRST_ROW_Y;
-  // A billboard for AI DevCon London, rising above the peaked tent on the right.
-  add('billboard', 19, side - 1, 3, 1);
   add('wagon', 2, side, 3, 1, 0);
   add('wagon', 2, side + 2, 3, 1, 1);
   add('cart', 6, side, 1, 1, 0);
@@ -230,12 +225,12 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     add('bench', 20, y + 2);
   }
 
-  // By the gate: a storehouse the carts drive up to, with the cooper at the foot of its road.
-  const storehouse = { x: 2, y: entrance, w: 4, h: 4 };
-  add('storehouse', storehouse.x, storehouse.y, storehouse.w, storehouse.h, 2);
-  add('cart', 7, entrance + 3, 1, 1, 2);
-  add('supplies', 6, entrance + 3, 1, 1, 2);
+  // By the gate.
+  add('storehouse', 2, entrance, 4, 4, 2);
+  add('cart', 7, entrance + 1, 1, 1, 3);
   add('ticket-booth', AVENUE_X - 2, height - 2);
+  add('heart-tree', 17, entrance, 4, 4);
+  add('balloons', 22, entrance + 4);
   add('planter', 15, entrance);
   add('planter', 1, height - 2);
 

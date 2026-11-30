@@ -5,7 +5,7 @@
 [![Join the Tessl Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?logo=discord&logoColor=white)](https://discord.com/invite/jbb2vHnHZQ?utm_source=github&utm_medium=readme&utm_campaign=tessl-carnival)
 [![MIT license](https://img.shields.io/badge/license-MIT-b9a9d9)](LICENSE)
 
-![The Tessl Carnival midway: striped tents, a ferris wheel, a carousel and game booths along a path](docs/midway.jpg)
+![The Tessl Carnival midway as a snowy castle courtyard: a stone Winterfell gate with a direwolf banner, a white-barked heart tree with red leaves, a timber great hall, snow-roofed storehouses and game booths along tracks trodden in the snow](docs/midway.jpg)
 
 **[Play the carnival](https://tesslio.github.io/tessl-carnival/)** in your browser, and see what other people's
 factories built in **[Show your carnival](https://github.com/tesslio/tessl-carnival/discussions/13)**.

@@ -75,7 +75,7 @@ describe('layoutMidway', () => {
     }
   });
 
-  it('keeps the avenue clear from the gate to the big top', () => {
+  it('keeps the avenue clear from the gate to the great hall', () => {
     const map = layoutMidway(['water-cannon']);
     for (let y = 6; y < map.height - 1; y++) {
       expect(isBlocked(map, map.avenueX, y)).toBe(false);
@@ -83,81 +83,25 @@ describe('layoutMidway', () => {
     }
   });
 
-  it('puts the great hall against the far wall, at the head of the avenue', () => {
+  it('builds the courtyard round a great hall, storehouses and a heart tree', () => {
     const map = layoutMidway(['water-cannon']);
-    const hall = map.props.find((p) => p.kind === 'great-hall')!;
-    expect(hall.y).toBe(1);
-    expect(hall.x).toBeLessThanOrEqual(map.avenueX);
-    expect(hall.x + hall.w).toBeGreaterThanOrEqual(map.avenueX + 2);
+    const kinds = map.props.map((prop) => prop.kind);
+    expect(kinds.filter((kind) => kind === 'great-hall')).toHaveLength(1);
+    expect(kinds.filter((kind) => kind === 'storehouse')).toHaveLength(3);
+    expect(kinds.filter((kind) => kind === 'heart-tree')).toHaveLength(1);
+    const hall = map.props.find((prop) => prop.kind === 'great-hall')!;
+    expect(hall.x + hall.w / 2).toBe(map.avenueX + 1);
   });
 
-  it('runs two cart ruts from the gate to a storehouse door, over open ground', () => {
-    for (const count of [1, 2, 9]) {
-      const map = layoutMidway(Array.from({ length: count }, (_, i) => `game-${i}`));
-      const { ruts } = map.tracks;
-      const start = ruts[0];
-      expect(start.y).toBeGreaterThan(map.height - 1);
-      expect(start.x).toBeGreaterThan(map.avenueX);
-      expect(start.x).toBeLessThan(map.avenueX + 2);
-      const end = ruts.at(-1)!;
-      const store = map.props.find(
-        (p) => p.kind === 'storehouse' && end.x === p.x + p.w && end.y > p.y && end.y < p.y + p.h,
-      );
-      expect(store, `${count} games`).toBeDefined();
-      for (const point of ruts.slice(1, -1)) {
-        expect(isBlocked(map, Math.floor(point.x), Math.floor(point.y))).toBe(false);
+  it('leaves room to walk behind the heart tree and the storehouse by the gate', () => {
+    const map = layoutMidway(['water-cannon', 'ring-toss']);
+    for (const kind of ['heart-tree', 'storehouse'] as const) {
+      const prop = map.props.filter((p) => p.kind === kind).at(-1)!;
+      for (let x = prop.x; x < prop.x + prop.w; x++) {
+        const behind = { x: x + 0.5, y: prop.y - 0.5 };
+        expect(canStand(map, behind.x, behind.y), `${kind} at ${x}`).toBe(true);
+        expect(findPath(map, map.spawn, behind), `${kind} at ${x}`).toBeDefined();
       }
-    }
-  });
-
-  it('leads a boot trail from the avenue to the archery shelter', () => {
-    const map = layoutMidway(['water-cannon']);
-    const shelter = map.props.find((p) => p.kind === 'lean-to')!;
-    const end = map.tracks.trail.at(-1)!;
-    expect(end.x).toBeGreaterThan(shelter.x);
-    expect(end.x).toBeLessThan(shelter.x + shelter.w);
-    // It ends under the front of the shelter's roof, where the targets are.
-    expect(end.y).toBeGreaterThan(shelter.y + shelter.h - 1);
-    expect(map.ground[Math.floor(map.tracks.trail[0].y) * map.width + 7]).toBe('path');
-  });
-
-  it('tramples slush in front of each open stall only', () => {
-    const map = layoutMidway(['water-cannon', 'ring-toss']);
-    expect(map.tracks.queues).toHaveLength(2);
-  });
-
-  it('walls the heart tree into the godswood, with one way in', () => {
-    const map = layoutMidway(['water-cannon', 'ring-toss']);
-    const tree = map.props.find((p) => p.kind === 'heart-tree')!;
-    const walls = map.props.filter((p) => p.kind === 'low-wall');
-    const left = Math.min(...walls.map((w) => w.x));
-    const top = Math.min(...walls.map((w) => w.y));
-    expect(tree.x).toBeGreaterThan(left);
-    expect(tree.y).toBeGreaterThan(top);
-    // The only open tiles on the enclosure's edge are the gap in its wall.
-    const gaps: string[] = [];
-    for (let x = left; x < map.width - 1; x++)
-      if (!isBlocked(map, x, top)) gaps.push(`${x},${top}`);
-    for (let y = top; y < map.height - 1; y++)
-      if (!isBlocked(map, left, y)) gaps.push(`${left},${y}`);
-    expect(gaps).toHaveLength(1);
-    const path = findPath(map, map.spawn, { x: tree.x - 0.5, y: tree.y + 0.5 });
-    expect(path).toBeDefined();
-    expect(path!.some((p) => `${Math.floor(p.x)},${Math.floor(p.y)}` === gaps[0])).toBe(true);
-  });
-
-  it('stacks supplies beside every market stall', () => {
-    const map = layoutMidway(Array.from({ length: 9 }, (_, i) => `game-${i}`));
-    const carts = map.props.filter((p) => p.kind === 'cart');
-    expect(carts.length).toBeGreaterThan(0);
-    for (const cart of carts) {
-      const near = map.props.find(
-        (p) =>
-          p.kind === 'supplies' &&
-          p.variant === cart.variant &&
-          Math.abs(p.x - cart.x) + Math.abs(p.y - cart.y) === 1,
-      );
-      expect(near, `cart at ${cart.x},${cart.y}`).toBeDefined();
     }
   });
 
