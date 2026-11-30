@@ -1,19 +1,22 @@
 /**
  * The carnival's colours, fonts and sizes. Games draw with these rather than
  * their own values, so every booth on the midway looks like it belongs.
+ *
+ * The palette is a winter fair in a northern castle yard: a long night sky,
+ * snow and frost, weathered timber, lantern light and a weirwood red.
  */
 export const theme = {
   colors: {
-    background: '#1b1035',
-    surface: '#2a1a52',
-    text: '#fff8e7',
-    muted: '#b9a9d9',
-    accent: '#ffcc33',
-    danger: '#ff5a5f',
-    stripeA: '#e63946',
-    stripeB: '#fff8e7',
-    water: '#5ec8f2',
-    wood: '#8a5a3b',
+    background: '#151d2b',
+    surface: '#34465f',
+    text: '#f2f5f8',
+    muted: '#a9b8cc',
+    accent: '#ffb347',
+    danger: '#ff6b6b',
+    stripeA: '#b3263a',
+    stripeB: '#eef2f6',
+    water: '#7cc6e8',
+    wood: '#7a5536',
   },
   font: {
     family: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif',

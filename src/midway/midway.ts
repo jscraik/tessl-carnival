@@ -8,7 +8,7 @@ import {
   drawBunting,
   drawCloud,
   drawFloaters,
-  drawFrontHedge,
+  drawFrontWall,
   drawField,
   drawGroundLayer,
   drawProp,
@@ -373,7 +373,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       .sort((a, b) => a.depth - b.depth)
       .forEach((d) => d.draw());
 
-    drawFrontHedge(ctx, map);
+    drawFrontWall(ctx, map);
     if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));
     drawBunting(ctx, map, t, visible);
     drawFloaters(ctx, floaters);
