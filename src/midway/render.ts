@@ -26,6 +26,10 @@ function at(x: number, y: number, z = 0): Pt {
   return [s.x, s.y - z];
 }
 
+/** Screen size of a one-tile radius circle lying on the ground. */
+const ISO_RX = 16 * Math.SQRT2;
+const ISO_RY = 8 * Math.SQRT2;
+
 function poly(ctx: Ctx, points: readonly Pt[], color: string) {
   ctx.fillStyle = color;
   ctx.beginPath();
@@ -538,25 +542,6 @@ function stoneWall(ctx: Ctx, area: Rect, h = NEAR_WALL) {
 }
 
 /** A square stone tower rising out of the far wall, with a lit arrow slit and battlements. */
-const ISO_RX = 16 * Math.SQRT2;
-const ISO_RY = 8 * Math.SQRT2;
-
-/** Courses of stone along the two faces of a box that face the viewer. */
-function courses(ctx: Ctx, x: number, y: number, w: number, d: number, heights: readonly number[]) {
-  ctx.strokeStyle = palette.stoneDark;
-  ctx.lineWidth = 0.6;
-  ctx.beginPath();
-  for (const z of heights) {
-    const a = at(x, y + d, z);
-    const b = at(x + w, y + d, z);
-    const c = at(x + w, y, z);
-    ctx.moveTo(a[0], a[1]);
-    ctx.lineTo(b[0], b[1]);
-    ctx.lineTo(c[0], c[1]);
-  }
-  ctx.stroke();
-}
-
 function tower(ctx: Ctx, x: number, y: number) {
   const w = 1.8;
   const d = 1.8;
@@ -674,7 +659,21 @@ const BLUE: Stripes = {
 
 // ── The courtyard's buildings and the godswood ────────────────────────────
 
-// ── The courtyard: timber halls and the heart tree ────────────────────────
+/** Courses of stone along the two faces of a box that face the viewer. */
+function courses(ctx: Ctx, x: number, y: number, w: number, d: number, heights: readonly number[]) {
+  ctx.strokeStyle = palette.stoneDark;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  for (const z of heights) {
+    const a = at(x, y + d, z);
+    const b = at(x + w, y + d, z);
+    const c = at(x + w, y, z);
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.lineTo(c[0], c[1]);
+  }
+  ctx.stroke();
+}
 
 interface Hall {
   /** The ridge runs from u0 to u1, and the gable end at u1 faces us. */
@@ -2163,6 +2162,11 @@ export function boothBounds(slot: BoothSlot): Box {
   return { left: c.x - 58, right: c.x + 58, top: c.y - BOOTH_SIGN_HEIGHT - 30, bottom: c.y + 22 };
 }
 
+/**
+ * The screen box a click picks a booth in: the booth and its sign, without
+ * the lantern light, so a click on a rear booth's sign never lands on the
+ * booth in front of it.
+ */
 export function boothContains(slot: BoothSlot, point: Point): boolean {
   const c = toScreen(slot.x + 1, slot.y + 1);
   const dx = point.x - c.x;
@@ -2185,8 +2189,8 @@ export function boothContains(slot: BoothSlot, point: Point): boolean {
 }
 
 const PROP_HEIGHTS: Record<Prop['kind'], number> = {
-  'great-hall': 140,
-  storehouse: 60,
+  'great-hall': 96,
+  storehouse: 78,
   'peaked-tent': 56,
   'lean-to': 60,
   'heart-tree': 92,
@@ -2197,20 +2201,42 @@ const PROP_HEIGHTS: Record<Prop['kind'], number> = {
   bench: 16,
   planter: 22,
   supplies: 24,
-  'bunting-pole': 0,
+  'bunting-pole': POLE_HEIGHT,
 };
+
+/**
+ * How far an avenue post's lantern glow reaches sideways from the post: the
+ * lantern hangs 6 px out and its glow is up to 16 px across, with flicker.
+ */
+const POST_LANTERN_REACH = 6 + 16 * 1.08;
+
+/**
+ * How far the heart tree reaches sideways from its trunk: its crown spreads
+ * 45 px, and its shadow falls 10 px to the right of that.
+ */
+const HEART_TREE_REACH = 2 * ISO_RX + 10;
 
 /** Roughly the screen box a prop is drawn in. */
 export function propBounds(prop: Prop): Box {
   const c = toScreen(prop.x + prop.w / 2, prop.y + prop.h / 2);
   const half = ((prop.w + prop.h) * 16) / 2;
   const footprint = ((prop.w + prop.h) * 8) / 2;
-  return {
+  const box = {
     left: c.x - half,
     right: c.x + half,
     top: c.y - footprint - PROP_HEIGHTS[prop.kind],
     bottom: c.y + footprint,
   };
+  if (prop.kind === 'bunting-pole') {
+    // Variant 0 hangs its lantern out to the right, the other to the left.
+    if (prop.variant === 0) box.right = Math.max(box.right, c.x + POST_LANTERN_REACH);
+    else box.left = Math.min(box.left, c.x - POST_LANTERN_REACH);
+  }
+  if (prop.kind === 'heart-tree') {
+    box.left = Math.min(box.left, c.x - HEART_TREE_REACH);
+    box.right = Math.max(box.right, c.x + HEART_TREE_REACH);
+  }
+  return box;
 }
 
 // ── People ────────────────────────────────────────────────────────────────

@@ -37,7 +37,7 @@ export const palette = {
   leafLight: '#d0485a',
   shadow: 'rgba(40, 56, 80, 0.22)',
 
-  /** The strongest red, kept for the heart tree's leaves. */
+  /** The strongest red, kept for the heart tree's leaves (`leaf`). */
   red: colors.stripeA,
   redShade: '#8a1c2c',
   /** Plain undyed and plant-dyed wool, for the stall awnings. */
