@@ -1,32 +1,21 @@
-import { describe, expect, it } from 'vitest';
-import { BOOTH_SIGN_HEIGHT, boothBounds, boothHitBounds, type Box } from './render';
+import { expect, it } from 'vitest';
+import { BOOTH_SIGN_HEIGHT, boothContains } from './render';
 import { layoutMidway, toScreen } from './world';
 
-const inside = (box: Box, x: number, y: number) =>
-  x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+const { booths } = layoutMidway(['a', 'b', 'c', 'd', 'e', 'f']);
 
-describe('booth bounds', () => {
-  const map = layoutMidway(['a', 'b', 'c', 'd', 'e', 'f']);
-
-  it('keeps the click box inside the drawing box', () => {
-    for (const booth of map.booths) {
-      const hit = boothHitBounds(booth);
-      const drawn = boothBounds(booth);
-      expect(hit.left).toBeGreaterThanOrEqual(drawn.left);
-      expect(hit.right).toBeLessThanOrEqual(drawn.right);
-      expect(hit.top).toBeGreaterThanOrEqual(drawn.top);
-      expect(hit.bottom).toBeLessThanOrEqual(drawn.bottom);
+it('picks the visible centre and edges of each sign in drawing order', () => {
+  for (const booth of booths) {
+    const c = toScreen(booth.x + 1, booth.y + 1);
+    for (const u of [-29, 0, 29]) {
+      const point = { x: c.x + 0.894 * u, y: c.y - BOOTH_SIGN_HEIGHT + 6 + 0.447 * u };
+      const picked = booths
+        .filter((slot) => boothContains(slot, point))
+        .sort((a, b) => b.x + b.y - a.x - a.y)[0];
+      expect(picked).toBe(booth);
     }
-  });
-
-  it("never picks the booth in front when you click the centre of a rear booth's sign", () => {
-    for (const rear of map.booths) {
-      const c = toScreen(rear.x + 1, rear.y + 1);
-      const sign = { x: c.x, y: c.y - BOOTH_SIGN_HEIGHT + 6 };
-      for (const front of map.booths) {
-        if (front === rear || front.x + front.y <= rear.x + rear.y) continue;
-        expect(inside(boothHitBounds(front), sign.x, sign.y)).toBe(false);
-      }
+    for (const dx of [-34, 34]) {
+      expect(boothContains(booth, { x: c.x + dx, y: c.y - 23 })).toBe(true);
     }
-  });
+  }
 });

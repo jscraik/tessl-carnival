@@ -1980,9 +1980,25 @@ export function boothBounds(slot: BoothSlot): Box {
  * the lantern light, so a click on a rear booth's sign never lands on the
  * booth in front of it.
  */
-export function boothHitBounds(slot: BoothSlot): Box {
+export function boothContains(slot: BoothSlot, point: Point): boolean {
   const c = toScreen(slot.x + 1, slot.y + 1);
-  return { left: c.x - 32, right: c.x + 32, top: c.y - BOOTH_SIGN_HEIGHT - 30, bottom: c.y + 18 };
+  const dx = point.x - c.x;
+  const dy = point.y - c.y;
+  // Invert the sign's onPlane transform to test its board and round target.
+  const u = dx / 0.894;
+  const v = dy + BOOTH_SIGN_HEIGHT - 6 - u * 0.447;
+  if (Math.abs(u) <= 32 && Math.abs(v) <= 10) return true;
+  if (slot.gameId !== undefined && Math.hypot(u, v + 18) <= 9) return true;
+  // A vertical prism projects to a hexagon. The roof overhangs its walls.
+  const side = Math.abs(dx);
+  if (side <= 27.2 && dy >= -BOOTH_WALL - 13.6 + side / 2 && dy <= 13.6 - side / 2) return true;
+  if (side <= 30.4 && Math.abs(dy + BOOTH_WALL + 4) <= 15.2 - side / 2 + 1.5) return true;
+  // Each front awning projects to a sloping parallelogram. Mirror the two faces.
+  const reach = slot.gameId !== undefined ? 0.42 : 0.12;
+  const drop = 8 + reach * 16;
+  const fraction = (dy + BOOTH_WALL - 14.56 + side / 2) / drop;
+  const lip = Math.min(1, Math.max(0, fraction)) * reach * 16;
+  return fraction >= 0 && fraction <= 1 + 2.5 / drop && side >= lip && side <= 29.12 + lip;
 }
 
 const PROP_HEIGHTS: Record<Prop['kind'], number> = {

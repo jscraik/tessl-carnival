@@ -3,7 +3,7 @@ import {
   archBounds,
   BOOTH_SIGN_HEIGHT,
   boothBounds,
-  boothHitBounds,
+  boothContains,
   drawArch,
   drawBooth,
   drawBunting,
@@ -172,10 +172,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   };
   const boothAt = (point: Point) =>
     map.booths
-      .filter((booth) => {
-        const b = boothHitBounds(booth);
-        return point.x >= b.left && point.x <= b.right && point.y >= b.top && point.y <= b.bottom;
-      })
+      .filter((booth) => boothContains(booth, point))
       .sort((a, b) => b.x + b.y - (a.x + a.y))[0];
 
   const walkToBooth = (booth: BoothSlot) => {
