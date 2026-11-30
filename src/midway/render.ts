@@ -1781,10 +1781,14 @@ export interface Box {
   bottom: number;
 }
 
-/** The screen box a booth and its sign are drawn in. */
+/**
+ * The screen box a booth and its sign are drawn in. The sides and bottom
+ * reach the outer edge of the side lanterns' light at its brightest flicker,
+ * so a booth is never culled while its lanterns are still on screen.
+ */
 export function boothBounds(slot: BoothSlot): Box {
   const c = toScreen(slot.x + 1, slot.y + 1);
-  return { left: c.x - 32, right: c.x + 32, top: c.y - BOOTH_SIGN_HEIGHT - 30, bottom: c.y + 18 };
+  return { left: c.x - 58, right: c.x + 58, top: c.y - BOOTH_SIGN_HEIGHT - 30, bottom: c.y + 22 };
 }
 
 const PROP_HEIGHTS: Record<Prop['kind'], number> = {
