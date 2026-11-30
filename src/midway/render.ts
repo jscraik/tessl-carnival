@@ -3,6 +3,7 @@ import bannerUrl from './aidevcon-banner.png';
 import { palette } from './palette';
 import {
   CART_KINDS,
+  SUPPLY_KINDS,
   toScreen,
   type BoothSlot,
   type MidwayMap,
@@ -25,10 +26,6 @@ function at(x: number, y: number, z = 0): Pt {
   const s = toScreen(x, y);
   return [s.x, s.y - z];
 }
-
-/** Screen size of a one-tile radius circle lying on the ground. */
-const ISO_RX = 16 * Math.SQRT2;
-const ISO_RY = 8 * Math.SQRT2;
 
 function poly(ctx: Ctx, points: readonly Pt[], color: string) {
   ctx.fillStyle = color;
@@ -305,22 +302,7 @@ export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
     }
   }
 
-  // Ruts worn down to the earth along each route, from the gate to the stalls.
-  for (const path of map.paths) {
-    const along = path.h > path.w;
-    const length = along ? path.h : path.w;
-    const width = along ? path.w : path.h;
-    for (const lane of [0.3, 0.7]) {
-      for (let i = 0; i < length * 4; i++) {
-        const seed = hash(i, path.x * 31 + path.y, lane * 10);
-        if (seed < 0.25) continue;
-        const u = (i + 0.5) / 4;
-        const v = width * lane + (seed - 0.5) * 0.15;
-        const [px, py] = along ? at(path.x + v, path.y + u) : at(path.x + u, path.y + v);
-        oval(ctx, px, py, 3 + seed * 2.5, 1.4 + seed, palette.trackDark);
-      }
-    }
-  }
+  drawTracks(ctx, map);
 
   // Footprints, and drifts and sparkles in the untrodden snow.
   for (let y = 1; y < map.height - 1; y++) {
@@ -341,9 +323,97 @@ export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
   for (let i = 0; i < map.width; i += 2) tree(ctx, i + 0.5 + hash(i, 1) * 0.6, -1.4 - hash(i, 2));
   for (let i = 2; i < map.height; i += 2) tree(ctx, -1.4 - hash(1, i), i + 0.5 + hash(2, i) * 0.6);
 
-  stoneWall(ctx, { x: 0, y: 0, w: map.width, h: 1 });
-  stoneWall(ctx, { x: 0, y: 0, w: 1, h: map.height });
+  // The far walls stand tall, broken by a square tower behind the stalls.
+  stoneWall(ctx, { x: 0, y: 0, w: map.width, h: 1 }, FAR_WALL);
+  stoneWall(ctx, { x: 0, y: 0, w: 1, h: map.height }, FAR_WALL);
+  tower(ctx, map.width - 8, -0.8);
   return { canvas, scale };
+}
+
+/** A smooth line through tile positions, as screen points `z` pixels up. */
+function smoothLine(points: readonly Point[], offset = 0, steps = 6): Pt[] {
+  const line: Pt[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    for (let k = 0; k < steps; k++) {
+      // Catmull-Rom through p1 and p2, and its direction for the offset.
+      const u = k / steps;
+      const spline = (a: number, b: number, c: number, d: number) =>
+        0.5 *
+        (2 * b +
+          (c - a) * u +
+          (2 * a - 5 * b + 4 * c - d) * u * u +
+          (3 * b - a - 3 * c + d) * u ** 3);
+      const slope = (a: number, b: number, c: number, d: number) =>
+        0.5 * (c - a + 2 * (2 * a - 5 * b + 4 * c - d) * u + 3 * (3 * b - a - 3 * c + d) * u * u);
+      const x = spline(p0.x, p1.x, p2.x, p3.x);
+      const y = spline(p0.y, p1.y, p2.y, p3.y);
+      const dx = slope(p0.x, p1.x, p2.x, p3.x);
+      const dy = slope(p0.y, p1.y, p2.y, p3.y);
+      const length = Math.hypot(dx, dy) || 1;
+      line.push(at(x - (dy / length) * offset, y + (dx / length) * offset));
+    }
+  }
+  const last = points[points.length - 1];
+  const before = points[points.length - 2];
+  const length = Math.hypot(last.x - before.x, last.y - before.y) || 1;
+  line.push(
+    at(
+      last.x - ((last.y - before.y) / length) * offset,
+      last.y + ((last.x - before.x) / length) * offset,
+    ),
+  );
+  return line;
+}
+
+/**
+ * Where traffic has shaped the snow: a cart's two ruts from the gate to the
+ * storehouse, slush where people queue at the stalls, a narrow boot trail to
+ * the archery shelter and a fainter one into the godswood.
+ */
+function drawTracks(ctx: Ctx, map: MidwayMap) {
+  const { ruts, trail, godswood, queues } = map.tracks;
+
+  for (const queue of queues) {
+    poly(ctx, rectPoints(queue), palette.slush);
+    for (let i = 0; i < 9; i++) {
+      const [px, py] = at(
+        queue.x + 0.15 + hash(i, queue.x, 21) * (queue.w - 0.3),
+        queue.y + 0.15 + hash(i, queue.y, 22) * (queue.h - 0.3),
+      );
+      oval(
+        ctx,
+        px,
+        py,
+        3 + hash(i, queue.x, 23) * 4,
+        1.4 + hash(i, queue.y, 24),
+        palette.slushDark,
+      );
+      if (i % 3 === 0) oval(ctx, px + 3, py - 1, 2.4, 0.9, palette.snowShade);
+    }
+  }
+
+  // The packed band between the ruts, then the two ruts cut down to the earth.
+  stroke(ctx, smoothLine(ruts), palette.snowEdge, 14);
+  for (const side of [-0.28, 0.28]) {
+    const line = smoothLine(ruts, side);
+    stroke(ctx, line, palette.slushDark, 4.5);
+    stroke(ctx, line, palette.trackDark, 2.4);
+  }
+
+  for (const [route, band, prints] of [
+    [trail, palette.track, palette.trackDark],
+    [godswood, palette.snowShade, palette.snowEdge],
+  ] as const) {
+    const line = smoothLine(route);
+    stroke(ctx, line, band, 4);
+    line.forEach(([x, y], i) => {
+      if (i % 2) oval(ctx, x + (i % 4 === 1 ? -1.6 : 1.6), y, 1, 0.6, prints);
+    });
+  }
 }
 
 /** A pine with snow lying on each tier of its branches. */
@@ -404,39 +474,61 @@ function tree(ctx: Ctx, x: number, y: number) {
   );
 }
 
-/** A dry-stone wall with snow along its top and drifted against its foot. */
-function stoneWall(ctx: Ctx, area: Rect) {
+/** How high the far walls stand; the near walls stay low enough to see over. */
+const FAR_WALL = 28;
+const NEAR_WALL = 11;
+
+/** A dry-stone wall `h` pixels high, with snow along its top and drifted against its foot. */
+function stoneWall(ctx: Ctx, area: Rect, h = NEAR_WALL) {
   const x = area.x + 0.15;
   const y = area.y + 0.15;
   const w = area.w - 0.3;
   const d = area.h - 0.3;
   poly(ctx, rectPoints({ x: x - 0.12, y: y - 0.12, w: w + 0.24, h: d + 0.24 }), palette.snowShade);
-  box(ctx, x, y, w, d, 0, 11, palette.stone, palette.stoneShade, palette.stoneDark);
-  // Courses of stone along the two faces we can see.
-  ctx.strokeStyle = palette.stoneDark;
-  ctx.lineWidth = 0.6;
-  ctx.beginPath();
-  for (const z of [4, 8]) {
-    const a = at(x, y + d, z);
-    const b = at(x + w, y + d, z);
-    const c = at(x + w, y, z);
-    ctx.moveTo(a[0], a[1]);
-    ctx.lineTo(b[0], b[1]);
-    ctx.lineTo(c[0], c[1]);
-  }
-  ctx.stroke();
+  box(ctx, x, y, w, d, 0, h, palette.stone, palette.stoneShade, palette.stoneDark);
+  courses(
+    ctx,
+    x,
+    y,
+    w,
+    d,
+    Array.from({ length: Math.floor((h - 1) / 4) }, (_, i) => 4 + i * 4),
+  );
   box(
     ctx,
     x - 0.05,
     y - 0.05,
     w + 0.1,
     d + 0.1,
-    11,
+    h,
     2.5,
     palette.snowLight,
     palette.snow,
     palette.snowShade,
   );
+  // A tall wall has battlements along its top.
+  if (h > NEAR_WALL) {
+    const length = Math.max(w, d);
+    for (let i = 0.2; i < length - 0.3; i += 0.7) {
+      const mx = w >= d ? x + i : x;
+      const my = w >= d ? y : y + i;
+      const mw = w >= d ? 0.35 : w;
+      const md = w >= d ? d : 0.35;
+      box(ctx, mx, my, mw, md, h + 2.5, 6, palette.stone, palette.stoneShade, palette.stoneDark);
+      box(
+        ctx,
+        mx - 0.02,
+        my - 0.02,
+        mw + 0.04,
+        md + 0.04,
+        h + 8.5,
+        1.5,
+        palette.snowLight,
+        palette.snow,
+        palette.snowShade,
+      );
+    }
+  }
   // Drifts banked against the foot of the wall.
   const drifts = Math.max(1, Math.round(w + d));
   for (let i = 0; i < drifts; i++) {
@@ -444,6 +536,92 @@ function stoneWall(ctx: Ctx, area: Rect) {
     const p = w >= d ? at(x + s * w, y + d + 0.05) : at(x + w + 0.05, y + s * d);
     oval(ctx, p[0], p[1] - 1, 7 + hash(i, area.x + area.y) * 5, 3, palette.snow);
   }
+}
+
+/** A square stone tower rising out of the far wall, with a lit arrow slit and battlements. */
+function tower(ctx: Ctx, x: number, y: number) {
+  const w = 1.8;
+  const d = 1.8;
+  const h = 92;
+  poly(ctx, rectPoints({ x: x - 0.1, y: y - 0.1, w: w + 0.4, h: d + 0.4 }), palette.snowShade);
+  box(ctx, x, y, w, d, 0, h, palette.stone, palette.stoneShade, palette.stoneDark);
+  courses(
+    ctx,
+    x,
+    y,
+    w,
+    d,
+    Array.from({ length: 11 }, (_, i) => 8 + i * 8),
+  );
+  for (const z of [44, 70]) {
+    poly(
+      ctx,
+      [
+        at(x + 0.84, y + d, z),
+        at(x + 0.96, y + d, z),
+        at(x + 0.96, y + d, z + 12),
+        at(x + 0.84, y + d, z + 12),
+      ],
+      palette.opening,
+    );
+    poly(
+      ctx,
+      [
+        at(x + w, y + 0.84, z),
+        at(x + w, y + 0.96, z),
+        at(x + w, y + 0.96, z + 12),
+        at(x + w, y + 0.84, z + 12),
+      ],
+      palette.goldShade,
+    );
+  }
+  box(
+    ctx,
+    x - 0.12,
+    y - 0.12,
+    w + 0.24,
+    d + 0.24,
+    h,
+    4,
+    palette.stone,
+    palette.stoneShade,
+    palette.stoneDark,
+  );
+  box(
+    ctx,
+    x - 0.12,
+    y - 0.12,
+    w + 0.24,
+    d + 0.24,
+    h + 4,
+    2,
+    palette.snowLight,
+    palette.snow,
+    palette.snowShade,
+  );
+  // Battlements round the top: the back two sides first, then the front two.
+  const merlons: [number, number][] = [];
+  for (let i = 0; i < 4; i++)
+    merlons.push([x - 0.12 + i * 0.6, y - 0.12], [x - 0.12, y - 0.12 + i * 0.6]);
+  for (let i = 0; i < 4; i++)
+    merlons.push([x - 0.12 + i * 0.6, y + d - 0.18], [x + w - 0.18, y - 0.12 + i * 0.6]);
+  for (const [mx, my] of merlons) {
+    box(ctx, mx, my, 0.3, 0.3, h + 6, 8, palette.stone, palette.stoneShade, palette.stoneDark);
+    box(
+      ctx,
+      mx - 0.02,
+      my - 0.02,
+      0.34,
+      0.34,
+      h + 14,
+      1.5,
+      palette.snowLight,
+      palette.snow,
+      palette.snowShade,
+    );
+  }
+  const top = at(x + w / 2, y + d / 2, h + 6);
+  flag(ctx, top[0], top[1], 0, palette.grey, 1.4);
 }
 
 /** The wall's front two sides, which can stand in front of anything. */
@@ -454,7 +632,7 @@ export function drawFrontWall(ctx: Ctx, map: MidwayMap) {
   stoneWall(ctx, { x: map.avenueX + 2, y: h, w: map.width - map.avenueX - 3, h: 1 });
 }
 
-// ── Round things: tents, the big top, the carousel ────────────────────────
+// ── Striped canvas ────────────────────────────────────────────────────────
 
 interface Stripes {
   a: string;
@@ -463,12 +641,6 @@ interface Stripes {
   bShade: string;
 }
 
-const RED: Stripes = {
-  a: palette.red,
-  aShade: palette.redShade,
-  b: palette.cream,
-  bShade: palette.creamShade,
-};
 const GOLD: Stripes = {
   a: palette.straw,
   aShade: palette.strawShade,
@@ -481,265 +653,661 @@ const BLUE: Stripes = {
   b: palette.cream,
   bShade: palette.creamShade,
 };
-const TENT_COLORS = [GOLD, BLUE, BLUE, RED] as const;
 
-function rimPoint(c: Pt, r: number, angle: number, z: number): Pt {
-  return [c[0] + Math.cos(angle) * r * ISO_RX, c[1] + Math.sin(angle) * r * ISO_RY - z];
+// ── The courtyard's buildings and the godswood ────────────────────────────
+
+/** Snow lying on a roof plane, with a dark timber eave along its lower edge. */
+function snowRoof(ctx: Ctx, points: readonly Pt[], eave: readonly [Pt, Pt], shade = false) {
+  poly(ctx, points, shade ? palette.snowShade : palette.snow);
+  stroke(ctx, eave, palette.woodDark, 2.4);
+  stroke(
+    ctx,
+    [
+      [eave[0][0], eave[0][1] - 1.6],
+      [eave[1][0], eave[1][1] - 1.6],
+    ],
+    palette.snowLight,
+    1.4,
+  );
 }
 
-/** The front half of a striped cylinder. */
-function cylinder(ctx: Ctx, c: Pt, r: number, z: number, h: number, colors: Stripes, count = 16) {
-  for (let k = 0; k < count; k++) {
-    const a0 = Math.max(0, (k / count) * Math.PI * 2);
-    const a1 = Math.min(Math.PI, ((k + 1) / count) * Math.PI * 2);
-    if (a1 <= a0) continue;
-    const points: Pt[] = [];
-    for (let i = 0; i <= 4; i++) points.push(rimPoint(c, r, lerp(a0, a1, i / 4), z));
-    for (let i = 4; i >= 0; i--) points.push(rimPoint(c, r, lerp(a0, a1, i / 4), z + h));
-    const shade = (a0 + a1) / 2 < Math.PI * 0.35;
+/** Courses of stone along the two faces of a box that face the viewer. */
+function courses(ctx: Ctx, x: number, y: number, w: number, d: number, heights: readonly number[]) {
+  ctx.strokeStyle = palette.stoneDark;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  for (const z of heights) {
+    const a = at(x, y + d, z);
+    const b = at(x + w, y + d, z);
+    const c = at(x + w, y, z);
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.lineTo(c[0], c[1]);
+  }
+  ctx.stroke();
+}
+
+/**
+ * The great hall against the far wall: stone walls with tall lit windows, a
+ * steep snowy roof, and the grey direwolf hung over its doors.
+ */
+function greatHall(ctx: Ctx, prop: Prop, t: number) {
+  const x0 = prop.x + 0.1;
+  const x1 = prop.x + prop.w - 0.1;
+  const y0 = prop.y + 0.05;
+  const y1 = prop.y + prop.h - 0.7;
+  const ym = (y0 + y1) / 2;
+  const wall = 36;
+  const roof = 40;
+  const eave = 0.3;
+
+  poly(ctx, rectPoints({ x: x0 + 0.3, y: y0 + 0.3, w: x1 - x0, h: y1 - y0 + 0.3 }), palette.shadow);
+  snowRoof(
+    ctx,
+    [
+      at(x0 - 0.15, y0 - eave, wall - 4),
+      at(x1 + 0.15, y0 - eave, wall - 4),
+      at(x1 + 0.15, ym, wall + roof),
+      at(x0 - 0.15, ym, wall + roof),
+    ],
+    [at(x0 - 0.15, y0 - eave, wall - 4), at(x1 + 0.15, y0 - eave, wall - 4)],
+    true,
+  );
+  box(ctx, x0, y0, x1 - x0, y1 - y0, 0, wall, palette.stone, palette.stoneShade, palette.stoneDark);
+  courses(ctx, x0, y0, x1 - x0, y1 - y0, [7, 14, 21, 28]);
+  // The gable end, in dark timber above the stone.
+  poly(ctx, [at(x1, y1, wall), at(x1, y0, wall), at(x1, ym, wall + roof)], palette.woodDark);
+  for (let i = 1; i < 6; i++) {
+    const yy = lerp(y1, y0, i / 6);
+    const top = wall + roof * (1 - Math.abs(yy - ym) / ((y1 - y0) / 2));
+    stroke(ctx, [at(x1, yy, wall), at(x1, yy, top)], palette.wood, 0.7);
+  }
+  // A round window high in the gable, lit from inside.
+  const rose = at(x1, ym, wall + roof * 0.42);
+  oval(ctx, rose[0], rose[1], 3.4, 4.2, palette.gold);
+
+  // Tall windows along the front, and the doors in the middle.
+  const door = prop.x + prop.w / 2;
+  for (const wx of [x0 + 0.45, x0 + 1.05, x1 - 1.05, x1 - 0.45]) {
     poly(
       ctx,
-      points,
-      k % 2 === 0 ? (shade ? colors.aShade : colors.a) : shade ? colors.bShade : colors.b,
+      [
+        at(wx - 0.11, y1, 12),
+        at(wx + 0.11, y1, 12),
+        at(wx + 0.11, y1, 26),
+        at(wx, y1, 29),
+        at(wx - 0.11, y1, 26),
+      ],
+      palette.goldShade,
+    );
+    poly(
+      ctx,
+      [at(wx - 0.06, y1, 13), at(wx + 0.06, y1, 13), at(wx + 0.06, y1, 25), at(wx - 0.06, y1, 25)],
+      palette.gold,
     );
   }
-}
-
-/** A striped, slightly domed cone roof. `turn` spins the stripes. */
-function dome(
-  ctx: Ctx,
-  c: Pt,
-  r: number,
-  z: number,
-  h: number,
-  colors: Stripes,
-  turn = 0,
-  count = 16,
-) {
-  const apex: Pt = [c[0], c[1] - z - h];
-  const wedges = Array.from({ length: count }, (_, k) => {
-    const a0 = turn + (k / count) * Math.PI * 2;
-    const a1 = turn + ((k + 1) / count) * Math.PI * 2;
-    return { k, a0, a1, mid: (a0 + a1) / 2 };
-  }).sort((p, q) => Math.sin(p.mid) - Math.sin(q.mid));
-  for (const { k, a0, a1, mid } of wedges) {
-    const control = (angle: number) => rimPoint(c, r * 0.92, angle, z + h * 0.6);
-    const start = rimPoint(c, r, a0, z);
-    const end = rimPoint(c, r, a1, z);
-    const c0 = control(a0);
-    const c1 = control(a1);
-    ctx.beginPath();
-    ctx.moveTo(apex[0], apex[1]);
-    ctx.quadraticCurveTo(c0[0], c0[1], start[0], start[1]);
-    for (let i = 1; i <= 3; i++) {
-      const p = rimPoint(c, r, lerp(a0, a1, i / 3), z);
-      ctx.lineTo(p[0], p[1]);
-    }
-    ctx.lineTo(end[0], end[1]);
-    ctx.quadraticCurveTo(c1[0], c1[1], apex[0], apex[1]);
-    const shade = Math.cos(mid) > 0.45;
-    ctx.fillStyle =
-      k % 2 === 0 ? (shade ? colors.aShade : colors.a) : shade ? colors.bShade : colors.b;
-    ctx.fill();
-  }
-}
-
-/** Scallops round the front of a circle. */
-function scallopRing(
-  ctx: Ctx,
-  c: Pt,
-  r: number,
-  z: number,
-  count: number,
-  depth: number,
-  colors: readonly string[],
-) {
-  for (let k = 0; k < count; k++) {
-    const a0 = (k / count) * Math.PI;
-    const a1 = ((k + 1) / count) * Math.PI;
-    const p0 = rimPoint(c, r, a0, z);
-    const p1 = rimPoint(c, r, a1, z);
-    const m = rimPoint(c, r * 1.02, (a0 + a1) / 2, z - depth * 2);
-    ctx.fillStyle = colors[k % colors.length];
-    ctx.beginPath();
-    ctx.moveTo(p0[0], p0[1]);
-    ctx.quadraticCurveTo(m[0], m[1], p1[0], p1[1]);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function ringFlags(ctx: Ctx, c: Pt, r: number, z: number, t: number, count = 14) {
-  const points: Pt[] = [];
-  for (let i = 0; i <= count; i++) {
-    const angle = 0.08 + (i / count) * (Math.PI - 0.16);
-    points.push(rimPoint(c, r, angle, z));
-  }
-  flags(ctx, points, t, 3.5);
-}
-
-function knob(ctx: Ctx, x: number, y: number) {
-  oval(ctx, x, y, 3, 3, palette.gold);
-  oval(ctx, x - 1, y - 1, 1.2, 1.2, palette.cream);
-}
-
-function roundTent(
-  ctx: Ctx,
-  cx: number,
-  cy: number,
-  r: number,
-  wall: number,
-  roof: number,
-  colors: Stripes,
-  t: number,
-  flagColor: string = palette.gold,
-) {
-  const c = at(cx, cy);
-  oval(ctx, c[0] + 8, c[1] + 4, r * ISO_RX * 1.15, r * ISO_RY * 1.15, palette.shadow);
-  cylinder(ctx, c, r, 0, wall, colors);
-  // The door, with its curtains tied back.
-  const door: Pt[] = [];
-  for (let i = 0; i <= 6; i++)
-    door.push(rimPoint(c, r, lerp(Math.PI / 2 - 0.24, Math.PI / 2 + 0.24, i / 6), 0));
-  const top = rimPoint(c, r, Math.PI / 2, wall * 0.85);
   poly(
     ctx,
-    [...door, [door[6][0], top[1] + 6], [top[0], top[1]], [door[0][0], top[1] + 6]],
+    [
+      at(door - 0.45, y1, 0),
+      at(door + 0.45, y1, 0),
+      at(door + 0.45, y1, 18),
+      at(door, y1, 25),
+      at(door - 0.45, y1, 18),
+    ],
+    palette.stoneDark,
+  );
+  poly(
+    ctx,
+    [
+      at(door - 0.36, y1, 0),
+      at(door + 0.36, y1, 0),
+      at(door + 0.36, y1, 17),
+      at(door, y1, 22),
+      at(door - 0.36, y1, 17),
+    ],
+    palette.woodDark,
+  );
+  stroke(ctx, [at(door, y1, 0), at(door, y1, 22)], palette.opening, 1);
+  // A crack of firelight between the doors.
+  stroke(ctx, [at(door, y1, 1), at(door, y1, 12)], palette.goldShade, 0.8);
+  // Steps up to the doors, swept clear.
+  box(ctx, door - 0.55, y1, 1.1, 0.3, 0, 2.5, palette.stone, palette.stoneShade, palette.stoneDark);
+
+  // The front of the roof.
+  snowRoof(
+    ctx,
+    [
+      at(x0 - 0.15, y1 + eave, wall - 4),
+      at(x1 + 0.15, y1 + eave, wall - 4),
+      at(x1 + 0.15, ym, wall + roof),
+      at(x0 - 0.15, ym, wall + roof),
+    ],
+    [at(x0 - 0.15, y1 + eave, wall - 4), at(x1 + 0.15, y1 + eave, wall - 4)],
+  );
+  stroke(
+    ctx,
+    [
+      at(x1 + 0.15, y1 + eave, wall - 4),
+      at(x1 + 0.15, ym, wall + roof),
+      at(x1 + 0.15, y0 - eave, wall - 4),
+    ],
+    palette.woodDark,
+    2,
+  );
+  // Icicles along the eave.
+  for (let i = 0; i < 14; i++) {
+    const [ix, iy] = at(lerp(x0, x1, (i + 0.5) / 14), y1 + eave, wall - 5);
+    const length = 2 + hash(i, prop.x, 9) * 4;
+    poly(
+      ctx,
+      [
+        [ix - 0.8, iy],
+        [ix + 0.8, iy],
+        [ix, iy + length],
+      ],
+      palette.metal,
+    );
+  }
+  // The direwolf banner over the doors.
+  onPlane(ctx, at(door, y1 + 0.02, wall - 2), () => {
+    ctx.save();
+    ctx.scale(0.62, 0.62);
+    direwolfBanner(ctx, 0, 0, t);
+    ctx.restore();
+  });
+  // Smoke from the hearth, drifting off the ridge.
+  const chimney = at(x0 + 0.8, ym, wall + roof - 6);
+  box(
+    ctx,
+    x0 + 0.65,
+    ym - 0.15,
+    0.3,
+    0.3,
+    wall + roof - 14,
+    16,
+    palette.stoneShade,
+    palette.stone,
+    palette.stoneDark,
+  );
+  for (let i = 0; i < 3; i++) {
+    const age = (t * 0.4 + i / 3) % 1;
+    ctx.save();
+    ctx.globalAlpha *= 1 - age;
+    oval(
+      ctx,
+      chimney[0] - 4 - age * 14,
+      chimney[1] - 12 - age * 22,
+      3 + age * 5,
+      2 + age * 3,
+      palette.cloud,
+    );
+    ctx.restore();
+  }
+}
+
+/**
+ * A timber storehouse on a stone footing, with a steep snowy roof, cart doors
+ * in its gable end and a hoist beam over the loft door.
+ */
+function storehouse(ctx: Ctx, prop: Prop) {
+  const x0 = prop.x + 0.35;
+  const x1 = prop.x + prop.w - 0.3;
+  const y0 = prop.y + 0.45;
+  const y1 = prop.y + prop.h - 0.45;
+  const ym = (y0 + y1) / 2;
+  const footing = 6;
+  const wall = 24;
+  const roof = 36;
+  const eave = 0.3;
+  const wood = prop.variant % 2 === 0 ? palette.wood : palette.woodLight;
+
+  poly(ctx, rectPoints({ x: x0 + 0.3, y: y0 + 0.3, w: x1 - x0, h: y1 - y0 }), palette.shadow);
+  snowRoof(
+    ctx,
+    [
+      at(x0 - 0.15, y0 - eave, wall - 4),
+      at(x1 + 0.15, y0 - eave, wall - 4),
+      at(x1 + 0.15, ym, wall + roof),
+      at(x0 - 0.15, ym, wall + roof),
+    ],
+    [at(x0 - 0.15, y0 - eave, wall - 4), at(x1 + 0.15, y0 - eave, wall - 4)],
+    true,
+  );
+  box(
+    ctx,
+    x0,
+    y0,
+    x1 - x0,
+    y1 - y0,
+    0,
+    footing,
+    palette.stone,
+    palette.stoneShade,
+    palette.stoneDark,
+  );
+  box(ctx, x0, y0, x1 - x0, y1 - y0, footing, wall - footing, wood, wood, palette.woodDark);
+  poly(ctx, [at(x1, y1, wall), at(x1, y0, wall), at(x1, ym, wall + roof)], palette.woodDark);
+  // Upright planks on both faces we can see, and up the gable.
+  for (let i = 1; i < 10; i++) {
+    const xx = lerp(x0, x1, i / 10);
+    stroke(ctx, [at(xx, y1, footing), at(xx, y1, wall)], palette.woodDark, 0.6);
+    const yy = lerp(y1, y0, i / 10);
+    const top = wall + roof * (1 - Math.abs(yy - ym) / ((y1 - y0) / 2));
+    stroke(ctx, [at(x1, yy, footing), at(x1, yy, top)], palette.wood, 0.6);
+  }
+  // Cart doors in the gable end, braced, with a loft door above.
+  const doors = [
+    at(x1, ym + 0.55, footing),
+    at(x1, ym - 0.55, footing),
+    at(x1, ym - 0.55, wall - 2),
+    at(x1, ym + 0.55, wall - 2),
+  ];
+  poly(ctx, doors, palette.opening);
+  for (const [a, b] of [
+    [ym + 0.5, ym + 0.04],
+    [ym - 0.04, ym - 0.5],
+  ]) {
+    poly(
+      ctx,
+      [at(x1, a, footing), at(x1, b, footing), at(x1, b, wall - 3), at(x1, a, wall - 3)],
+      palette.woodLight,
+    );
+    stroke(ctx, [at(x1, a, footing + 1), at(x1, b, wall - 4)], palette.woodDark, 1);
+  }
+  poly(
+    ctx,
+    [
+      at(x1, ym + 0.22, wall + 6),
+      at(x1, ym - 0.22, wall + 6),
+      at(x1, ym - 0.22, wall + 16),
+      at(x1, ym + 0.22, wall + 16),
+    ],
     palette.opening,
   );
-  stroke(ctx, [door[0], [door[0][0] + 2, top[1] + 8], [top[0], top[1]]], palette.gold, 2);
-  stroke(ctx, [door[6], [door[6][0] - 2, top[1] + 8], [top[0], top[1]]], palette.gold, 2);
+  const beam = at(x1, ym, wall + 20);
+  stroke(ctx, [beam, [beam[0] + 8, beam[1] + 4]], palette.woodDark, 2.4);
+  stroke(
+    ctx,
+    [
+      [beam[0] + 7, beam[1] + 4],
+      [beam[0] + 7, beam[1] + 14],
+    ],
+    palette.woodDark,
+    0.6,
+  );
 
-  scallopRing(ctx, c, r * 1.02, wall, 10, 3, [colors.a, colors.b]);
-  dome(ctx, c, r * 1.12, wall, roof, colors);
-  scallopRing(ctx, c, r * 1.12, wall, 12, 4, [colors.a, colors.b]);
-  ringFlags(ctx, c, r * 1.05, wall + 2, t);
-  const apex = c[1] - wall - roof;
-  knob(ctx, c[0], apex);
-  flag(ctx, c[0], apex - 2, t, flagColor);
+  snowRoof(
+    ctx,
+    [
+      at(x0 - 0.15, y1 + eave, wall - 4),
+      at(x1 + 0.15, y1 + eave, wall - 4),
+      at(x1 + 0.15, ym, wall + roof),
+      at(x0 - 0.15, ym, wall + roof),
+    ],
+    [at(x0 - 0.15, y1 + eave, wall - 4), at(x1 + 0.15, y1 + eave, wall - 4)],
+  );
+  stroke(
+    ctx,
+    [
+      at(x1 + 0.15, y1 + eave, wall - 4),
+      at(x1 + 0.15, ym, wall + roof),
+      at(x1 + 0.15, y0 - eave, wall - 4),
+    ],
+    palette.woodDark,
+    2,
+  );
+  // Snow banked against the foot of the doors.
+  const foot = at(x1 + 0.1, ym, 0);
+  oval(ctx, foot[0] + 2, foot[1], 9, 3, palette.snow);
 }
 
-function bigTop(ctx: Ctx, prop: Prop, t: number) {
-  const cx = prop.x + prop.w / 2;
-  const cy = prop.y + prop.h / 2;
-  roundTent(ctx, cx, cy, 1.9, 38, 46, RED, t, palette.red);
-  const c = at(cx, cy);
-  // A second ring of bunting, and gold lights round the wall.
-  ringFlags(ctx, c, 1.5, 38 + 22, t, 12);
-  for (let i = 0; i < 9; i++) {
-    const angle = 0.2 + (i / 8) * (Math.PI - 0.4);
-    const p = rimPoint(c, 1.92, angle, 10);
-    oval(ctx, p[0], p[1], 1.4, 1.4, Math.sin(t * 4 + i) > 0 ? palette.gold : palette.cream);
+/**
+ * The heart tree: a weirwood with bone-white bark, a face carved in its trunk
+ * and a crown of dark red leaves, standing alone in the godswood.
+ */
+function heartTree(ctx: Ctx, prop: Prop, t: number) {
+  const [x, y] = at(prop.x + prop.w / 2, prop.y + prop.h / 2);
+  oval(ctx, x + 10, y + 3, 36, 12, palette.shadow);
+  // Roots spreading over the snow.
+  for (const [dx, dy] of [
+    [-14, 3],
+    [-9, 6],
+    [10, 5],
+    [15, 2],
+    [3, 7],
+  ])
+    stroke(
+      ctx,
+      [
+        [x + dx * 0.25, y - 1],
+        [x + dx, y + dy],
+      ],
+      palette.barkShade,
+      2.4,
+    );
+  // The trunk, twisting a little as it rises, and its main limbs.
+  poly(
+    ctx,
+    [
+      [x - 7, y],
+      [x + 7, y],
+      [x + 5, y - 16],
+      [x + 7, y - 34],
+      [x + 2, y - 44],
+      [x - 4, y - 44],
+      [x - 5, y - 30],
+      [x - 6, y - 14],
+    ],
+    palette.bark,
+  );
+  poly(
+    ctx,
+    [
+      [x + 2, y],
+      [x + 7, y],
+      [x + 5, y - 16],
+      [x + 7, y - 34],
+      [x + 4, y - 40],
+    ],
+    palette.barkShade,
+  );
+  for (const limb of [
+    [
+      [x - 3, y - 36],
+      [x - 16, y - 50],
+      [x - 24, y - 54],
+    ],
+    [
+      [x + 3, y - 38],
+      [x + 15, y - 52],
+      [x + 22, y - 54],
+    ],
+    [
+      [x, y - 42],
+      [x - 2, y - 58],
+    ],
+  ] as Pt[][])
+    stroke(ctx, limb, palette.bark, 3);
+  // The carved face, weeping red sap.
+  oval(ctx, x - 3, y - 25, 1.6, 1.1, palette.redShade);
+  oval(ctx, x + 2, y - 25, 1.6, 1.1, palette.redShade);
+  stroke(
+    ctx,
+    [
+      [x - 3, y - 24],
+      [x - 3.4, y - 20],
+    ],
+    palette.redShade,
+    0.8,
+  );
+  stroke(
+    ctx,
+    [
+      [x - 2.5, y - 18],
+      [x + 1.5, y - 18],
+    ],
+    palette.woodDark,
+    1,
+  );
+  // The crown: dark red leaves at the back, lighter where the light catches.
+  const sway = Math.sin(t * 0.9) * 0.8;
+  const clusters: [number, number, number][] = [
+    [-24, -54, 11],
+    [-12, -64, 13],
+    [4, -68, 14],
+    [18, -60, 12],
+    [26, -52, 9],
+    [-18, -48, 9],
+    [10, -50, 11],
+    [-4, -54, 12],
+  ];
+  for (const [dx, dy, r] of clusters)
+    oval(ctx, x + dx + sway, y + dy, r + 2, r * 0.8 + 2, palette.redShade);
+  for (const [dx, dy, r] of clusters)
+    oval(ctx, x + dx - 2 + sway, y + dy - 2, r * 0.6, r * 0.45, palette.red);
+  // A dusting of snow along the top of the crown.
+  for (const [dx, dy, r] of clusters.slice(1, 4))
+    oval(ctx, x + dx - 3 + sway, y + dy - r * 0.68, r * 0.3, 1.1, palette.snowLight);
+}
+
+/** One tile of the godswood's low stone wall, running along x (variant 0) or y (variant 1). */
+function lowWall(ctx: Ctx, prop: Prop) {
+  const alongX = prop.variant === 0;
+  const x = alongX ? prop.x : prop.x + 0.32;
+  const y = alongX ? prop.y + 0.32 : prop.y;
+  const w = alongX ? 1 : 0.36;
+  const d = alongX ? 0.36 : 1;
+  box(ctx, x, y, w, d, 0, 9, palette.stoneShade, palette.stoneShade, palette.stoneDark);
+  courses(ctx, x, y, w, d, [4.5]);
+  box(
+    ctx,
+    x - 0.03,
+    y - 0.03,
+    w + 0.06,
+    d + 0.06,
+    9,
+    1.5,
+    palette.snowLight,
+    palette.snow,
+    palette.snowShade,
+  );
+}
+
+/** A cask on its side or standing, in plane-local pixels round (0, 0). */
+function cask(ctx: Ctx, x: number, y: number, r: number) {
+  oval(ctx, x, y, r, r * 1.2, palette.wood);
+  oval(ctx, x - r * 0.25, y, r * 0.6, r * 1.1, palette.woodLight);
+  for (const dy of [-0.6, 0.6]) {
+    ctx.fillStyle = palette.metalShade;
+    ctx.fillRect(x - r, y + dy * r - 0.6, r * 2, 1.2);
   }
 }
 
-function carousel(ctx: Ctx, prop: Prop, t: number) {
-  const cx = prop.x + prop.w / 2;
-  const cy = prop.y + prop.h / 2;
-  const c = at(cx, cy);
-  const turn = t * 0.5;
-  const r = 1.75;
-  oval(ctx, c[0] + 8, c[1] + 4, r * ISO_RX * 1.1, r * ISO_RY * 1.1, palette.shadow);
-  cylinder(ctx, c, r, 0, 6, RED, 24);
-  oval(ctx, c[0], c[1] - 6, r * ISO_RX, r * ISO_RY, palette.heather);
-  oval(ctx, c[0], c[1] - 6, r * ISO_RX * 0.82, r * ISO_RY * 0.82, palette.heatherShade);
+/** What's stacked beside a stall: flour sacks, split firewood, or staves and hoops. */
+function supplies(ctx: Ctx, prop: Prop) {
+  const kind = prop.variant % SUPPLY_KINDS.length;
+  const [cx, cy] = at(prop.x + 0.5, prop.y + 0.5);
+  oval(ctx, cx + 3, cy + 1, 12, 4, palette.shadow);
+  if (kind === 0) {
+    // Flour sacks, slumped against each other.
+    for (const [dx, dy] of [
+      [-5, 0],
+      [5, 1],
+      [0, -7],
+    ]) {
+      oval(ctx, cx + dx, cy + dy - 5, 5.5, 6.5, palette.creamShade);
+      oval(ctx, cx + dx - 1, cy + dy - 6, 4.2, 5.4, palette.cream);
+      stroke(
+        ctx,
+        [
+          [cx + dx - 1.5, cy + dy - 11.5],
+          [cx + dx + 1.5, cy + dy - 11.5],
+        ],
+        palette.woodDark,
+        1,
+      );
+    }
+  } else if (kind === 1) {
+    // Split firewood, stacked under a cap of snow, and the chopping block.
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < 4 - row; i++) {
+        const lx = cx - 9 + row * 3 + i * 6;
+        const ly = cy - 3 - row * 5;
+        oval(ctx, lx, ly, 3, 2.6, palette.woodDark);
+        oval(ctx, lx, ly, 2.1, 1.8, palette.woodLight);
+      }
+    }
+    oval(ctx, cx, cy - 18, 8, 2.2, palette.snow);
+    box(
+      ctx,
+      prop.x + 0.7,
+      prop.y + 0.62,
+      0.2,
+      0.2,
+      0,
+      5,
+      palette.woodLight,
+      palette.wood,
+      palette.woodDark,
+    );
+    const blade = at(prop.x + 0.8, prop.y + 0.72, 5);
+    stroke(ctx, [blade, [blade[0] + 4, blade[1] - 9]], palette.woodLight, 1.2);
+    poly(
+      ctx,
+      [blade, [blade[0] - 3, blade[1] - 2], [blade[0] - 2, blade[1] + 1.5]],
+      palette.metalShade,
+    );
+  } else {
+    // Staves leaning on a finished cask, and iron hoops waiting to go on.
+    for (let i = 0; i < 5; i++)
+      stroke(
+        ctx,
+        [
+          [cx - 9 + i * 1.6, cy],
+          [cx - 6 + i * 2, cy - 16],
+        ],
+        palette.woodLight,
+        1.4,
+      );
+    cask(ctx, cx + 4, cy - 6, 5.5);
+    ctx.strokeStyle = palette.metalShade;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(cx - 2, cy + 1, 6, 2.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
 
-  const roofZ = 46;
-  const horses = Array.from({ length: 8 }, (_, i) => {
-    const angle = turn + (i / 8) * Math.PI * 2;
-    return { i, angle, base: rimPoint(c, r * 0.72, angle, 6) };
-  });
-  const drawHorse = ({ i, angle, base }: (typeof horses)[number]) => {
-    const bob = Math.sin(t * 3 + i * 1.4) * 3;
-    const [x, y] = base;
-    stroke(
+/** A market stall: a baker's table, a steaming broth pot, or a cooper's cart of casks. */
+function cart(ctx: Ctx, prop: Prop, t: number) {
+  const kind = prop.variant % CART_KINDS.length;
+  const look = visitorLook(prop.x + prop.y);
+  // The stallholder stands behind it.
+  const vendor = at(prop.x + 0.5, prop.y + 0.12);
+  person(ctx, vendor[0], vendor[1], { ...look, cap: palette.woolShade[kind] });
+  const [cx, cy] = at(prop.x + 0.5, prop.y + 0.55);
+
+  if (kind === 0) {
+    // A trestle table of loaves under a cloth.
+    const x = prop.x + 0.12;
+    const y = prop.y + 0.32;
+    poly(ctx, rectPoints({ x: x + 0.15, y: y + 0.15, w: 0.76, h: 0.42 }), palette.shadow);
+    for (const lx of [x + 0.06, x + 0.68])
+      box(
+        ctx,
+        lx,
+        y + 0.1,
+        0.04,
+        0.24,
+        0,
+        12,
+        palette.woodDark,
+        palette.woodDark,
+        palette.woodDark,
+      );
+    box(ctx, x, y, 0.76, 0.42, 12, 2, palette.cream, palette.creamShade, palette.creamShade);
+    const top = at(x + 0.38, y + 0.21, 14);
+    for (let i = 0; i < 5; i++) {
+      const lx = top[0] - 10 + i * 5;
+      const ly = top[1] - 1 + (i % 2) * 2;
+      oval(ctx, lx, ly, 3.6, 2.2, palette.goldShade);
+      oval(ctx, lx - 0.8, ly - 0.8, 2.2, 1.1, palette.straw);
+    }
+    oval(ctx, top[0] + 10, top[1] - 4, 4, 3, palette.strawShade);
+  } else if (kind === 1) {
+    // An iron pot on a tripod over the fire, steaming.
+    oval(ctx, cx + 2, cy + 1, 12, 4, palette.shadow);
+    for (const dx of [-9, 9, 0])
+      stroke(
+        ctx,
+        [
+          [cx + dx, cy + (dx === 0 ? -3 : 2)],
+          [cx, cy - 26],
+        ],
+        palette.woodDark,
+        1.4,
+      );
+    const flicker = Math.sin(t * 11) * 1.2;
+    poly(
       ctx,
       [
-        [x, y],
-        [x, y - (roofZ - 6) + (Math.sin(angle) * r * ISO_RY) / 4],
+        [cx - 6, cy],
+        [cx + 6, cy],
+        [cx + 2, cy - 7 - flicker],
+        [cx, cy - 4],
+        [cx - 3, cy - 8 + flicker],
+      ],
+      palette.goldShade,
+    );
+    poly(
+      ctx,
+      [
+        [cx - 3, cy],
+        [cx + 3, cy],
+        [cx, cy - 5 - flicker],
       ],
       palette.gold,
-      1.4,
-    );
-    const facing = Math.cos(angle + Math.PI / 2) < 0 ? -1 : 1;
-    const color = i % 2 ? palette.cream : palette.woodLight;
-    const hy = y - 16 + bob;
-    oval(ctx, x, hy, 6, 3.2, color);
-    poly(
-      ctx,
-      [
-        [x + facing * 4, hy - 1],
-        [x + facing * 7, hy - 7],
-        [x + facing * 9, hy - 6],
-        [x + facing * 6, hy + 1],
-      ],
-      color,
     );
     stroke(
       ctx,
       [
-        [x - 4, hy + 2],
-        [x - 5, hy + 7],
+        [cx, cy - 26],
+        [cx, cy - 20],
       ],
-      color,
-      1.4,
+      palette.ink,
+      0.8,
     );
-    stroke(
-      ctx,
-      [
-        [x + 4, hy + 2],
-        [x + 5, hy + 7],
-      ],
-      color,
-      1.4,
-    );
-    poly(
-      ctx,
-      [
-        [x - 2, hy - 3],
-        [x + 2, hy - 3],
-        [x + 1, hy - 1],
-        [x - 1, hy - 1],
-      ],
-      palette.red,
-    );
-  };
-  horses.filter((h) => Math.sin(h.angle) < 0).forEach(drawHorse);
-  const column = rimPoint(c, 0, 0, 6);
-  poly(
-    ctx,
-    [
-      [column[0] - 5, column[1]],
-      [column[0] + 5, column[1]],
-      [column[0] + 5, c[1] - roofZ],
-      [column[0] - 5, c[1] - roofZ],
-    ],
-    palette.gold,
-  );
-  poly(
-    ctx,
-    [
-      [column[0] - 2, column[1]],
-      [column[0] + 2, column[1]],
-      [column[0] + 2, c[1] - roofZ],
-      [column[0] - 2, c[1] - roofZ],
-    ],
-    palette.red,
-  );
-  horses.filter((h) => Math.sin(h.angle) >= 0).forEach(drawHorse);
+    oval(ctx, cx, cy - 12, 8, 7, palette.ink);
+    oval(ctx, cx, cy - 18, 8, 2.4, palette.greyShade);
+    oval(ctx, cx, cy - 18, 6.5, 1.6, palette.woodLight);
+    for (let i = 0; i < 3; i++) {
+      const age = (t * 0.5 + i / 3) % 1;
+      ctx.save();
+      ctx.globalAlpha *= 0.8 * (1 - age);
+      oval(
+        ctx,
+        cx + Math.sin(age * 5 + i) * 3,
+        cy - 22 - age * 20,
+        2.5 + age * 4,
+        2 + age * 2.5,
+        palette.snowLight,
+      );
+      ctx.restore();
+    }
+  } else {
+    // A two-wheeled handcart with casks lashed on.
+    const x = prop.x + 0.1;
+    const y = prop.y + 0.3;
+    poly(ctx, rectPoints({ x: x + 0.15, y: y + 0.15, w: 0.8, h: 0.45 }), palette.shadow);
+    box(ctx, x, y, 0.8, 0.45, 7, 4, palette.woodLight, palette.wood, palette.woodDark);
+    stroke(ctx, [at(x + 0.8, y + 0.22, 9), at(x + 1.05, y + 0.22, 3)], palette.woodDark, 1.6);
+    const [wx, wy] = at(x + 0.4, y + 0.47, 6);
+    wheel(ctx, wx, wy, 6);
+    const deck = at(x + 0.4, y + 0.22, 11);
+    onPlane(ctx, deck, () => {
+      cask(ctx, -6, -5, 5);
+      cask(ctx, 5, -5, 5);
+      cask(ctx, 0, -14, 4.6);
+    });
+  }
 
-  dome(ctx, c, r * 1.15, roofZ, 26, RED, turn);
-  scallopRing(ctx, c, r * 1.15, roofZ, 14, 4, [palette.red, palette.cream]);
-  ringFlags(ctx, c, r * 1.05, roofZ - 6, t, 16);
-  knob(ctx, c[0], c[1] - roofZ - 26);
-  flag(ctx, c[0], c[1] - roofZ - 28, t, palette.gold);
+  // A painted board over the stall, with what it sells.
+  const sign = at(prop.x + 0.5, prop.y + 0.5, 42);
+  onPlane(ctx, sign, () =>
+    signBoard(ctx, CART_KINDS[kind].toUpperCase(), 30, 9, {
+      board: palette.board,
+      edge: palette.woodDark,
+      text: palette.ink,
+    }),
+  );
 }
 
 // ── Square things ─────────────────────────────────────────────────────────
 
 /** A tent with a ridged roof running along the x axis. */
 function peakedTent(ctx: Ctx, prop: Prop, t: number) {
-  const colors = prop.variant % 2 === 0 ? BLUE : RED;
+  const colors = prop.variant % 2 === 0 ? BLUE : GOLD;
   const x0 = prop.x + 0.2;
   const x1 = prop.x + prop.w - 0.2;
   const y0 = prop.y + 0.25;
@@ -823,7 +1391,7 @@ function peakedTent(ctx: Ctx, prop: Prop, t: number) {
   const ridgeFront = at(x1 + 0.1, ym, wall + roof);
   const ridgeBack = at(x0 - 0.1, ym, wall + roof);
   flag(ctx, ridgeBack[0], ridgeBack[1], t, palette.gold);
-  flag(ctx, ridgeFront[0], ridgeFront[1], t + 1, palette.red);
+  flag(ctx, ridgeFront[0], ridgeFront[1], t + 1, palette.grey);
 }
 
 function wheel(ctx: Ctx, x: number, y: number, r: number) {
@@ -835,7 +1403,7 @@ function wheel(ctx: Ctx, x: number, y: number, r: number) {
 function wagon(ctx: Ctx, prop: Prop) {
   const body =
     prop.variant % 2 === 0
-      ? { top: palette.red, left: palette.red, right: palette.redShade }
+      ? { top: palette.wood, left: palette.wood, right: palette.woodDark }
       : { top: palette.grey, left: palette.grey, right: palette.greyShade };
   const x = prop.x + 0.1;
   const y = prop.y + 0.1;
@@ -987,132 +1555,11 @@ function person(
   }
 }
 
-function cart(ctx: Ctx, prop: Prop, t: number) {
-  const kind = prop.variant % CART_KINDS.length;
-  const x = prop.x + 0.18;
-  const y = prop.y + 0.3;
-  const w = 0.64;
-  const d = 0.45;
-  const look = visitorLook(prop.x + prop.y);
-  // The vendor stands behind the cart.
-  const vendor = at(prop.x + 0.5, prop.y + 0.12);
-  person(ctx, vendor[0], vendor[1], { ...look, shirt: palette.grey, cap: palette.red });
-  poly(ctx, rectPoints({ x: x + 0.15, y: y + 0.15, w, h: d }), palette.shadow);
-
-  const body =
-    kind === 0
-      ? { top: palette.cream, left: palette.red, right: palette.redShade }
-      : kind === 1
-        ? { top: palette.cream, left: palette.heather, right: palette.heatherShade }
-        : { top: palette.cream, left: palette.grey, right: palette.greyShade };
-  box(ctx, x, y, w, d, 5, 14, body.top, body.left, body.right);
-  stripedWall(ctx, { x, y: y + d }, { x: x + w, y: y + d }, 9, 3, 6, [palette.cream, body.left]);
-  const wheelAt = at(x + w * 0.3, y + d + 0.02, 5);
-  wheel(ctx, wheelAt[0], wheelAt[1], 5);
-  const top = at(x + w / 2, y + d / 2, 19);
-
-  if (kind === 0) {
-    box(
-      ctx,
-      x + 0.06,
-      y + 0.06,
-      w - 0.12,
-      d - 0.12,
-      19,
-      10,
-      'rgba(255,255,255,0.35)',
-      'rgba(255,255,255,0.45)',
-      'rgba(255,255,255,0.3)',
-    );
-    for (let i = 0; i < 9; i++)
-      oval(
-        ctx,
-        top[0] - 8 + (i % 5) * 4,
-        top[1] - 3 - Math.floor(i / 5) * 3 - (i % 2),
-        2,
-        2,
-        palette.cream,
-      );
-    box(ctx, x, y, w, d, 29, 2, palette.red, palette.red, palette.redShade);
-  } else if (kind === 1) {
-    for (let i = 0; i < 3; i++) {
-      const sx = top[0] - 7 + i * 7;
-      const bob = Math.sin(t * 2 + i) * 0.5;
-      stroke(
-        ctx,
-        [
-          [sx, top[1]],
-          [sx, top[1] - 9],
-        ],
-        palette.cream,
-        1,
-      );
-      oval(ctx, sx, top[1] - 13 + bob, 4.5, 4.5, palette.heather);
-      oval(ctx, sx - 1.5, top[1] - 14.5 + bob, 1.8, 1.8, palette.cream);
-    }
-  } else if (kind === 2) {
-    stroke(ctx, [top, [top[0], top[1] - 22]], palette.metalShade, 1.2);
-    dome(ctx, [top[0], top[1] - 18], 0.75, 0, 9, BLUE, 0, 10);
-    for (let i = 0; i < 3; i++)
-      oval(
-        ctx,
-        top[0] - 6 + i * 6,
-        top[1] - 2,
-        2.5,
-        2.5,
-        [palette.heather, palette.cream, palette.woodLight][i],
-      );
-  } else {
-    // A giant drink on the roof.
-    const [cx, cy] = top;
-    poly(
-      ctx,
-      [
-        [cx - 5, cy],
-        [cx + 5, cy],
-        [cx + 7, cy - 16],
-        [cx - 7, cy - 16],
-      ],
-      palette.red,
-    );
-    poly(
-      ctx,
-      [
-        [cx - 5.5, cy - 6],
-        [cx + 5.5, cy - 6],
-        [cx + 6, cy - 10],
-        [cx - 6, cy - 10],
-      ],
-      palette.cream,
-    );
-    oval(ctx, cx, cy - 16, 7, 2, palette.cream);
-    stroke(
-      ctx,
-      [
-        [cx + 1, cy - 16],
-        [cx + 4, cy - 24],
-      ],
-      palette.cream,
-      1.5,
-    );
-  }
-
-  // A little sign above it all.
-  const sign = at(prop.x + 0.5, prop.y + 0.5, kind === 2 ? 50 : 42);
-  onPlane(ctx, sign, () =>
-    signBoard(ctx, CART_KINDS[kind].toUpperCase(), 30, 9, {
-      board: palette.board,
-      edge: palette.woodDark,
-      text: palette.ink,
-    }),
-  );
-}
-
 function ticketBooth(ctx: Ctx, prop: Prop) {
   const x = prop.x + 0.15;
   const y = prop.y + 0.15;
   poly(ctx, rectPoints({ x: x + 0.2, y: y + 0.2, w: 0.7, h: 0.7 }), palette.shadow);
-  box(ctx, x, y, 0.7, 0.7, 0, 26, palette.cream, palette.red, palette.redShade);
+  box(ctx, x, y, 0.7, 0.7, 0, 26, palette.cream, palette.wood, palette.woodDark);
   poly(
     ctx,
     [
@@ -1134,7 +1581,11 @@ function ticketBooth(ctx: Ctx, prop: Prop) {
   }
   box(ctx, x - 0.05, y - 0.05, 0.8, 0.8, 26, 3, palette.grey, palette.greyShade, palette.greyShade);
   onPlane(ctx, at(x + 0.35, y + 0.35, 38), () =>
-    signBoard(ctx, 'TICKETS', 28, 9, { board: palette.gold, edge: palette.red, text: palette.red }),
+    signBoard(ctx, 'TICKETS', 28, 9, {
+      board: palette.cream,
+      edge: palette.woodDark,
+      text: palette.ink,
+    }),
   );
 }
 
@@ -1166,46 +1617,6 @@ function planter(ctx: Ctx, prop: Prop) {
   oval(ctx, c[0] + 3, c[1] - 13, 5, 5, palette.pineDark);
   oval(ctx, c[0], c[1] - 17, 5, 5, palette.pineLight);
   oval(ctx, c[0] - 1, c[1] - 20, 4, 2, palette.snow);
-}
-
-function balloons(ctx: Ctx, prop: Prop, t: number) {
-  const c = at(prop.x + 0.5, prop.y + 0.5);
-  oval(ctx, c[0] + 2, c[1] + 1, 5, 2, palette.shadow);
-  box(
-    ctx,
-    prop.x + 0.42,
-    prop.y + 0.42,
-    0.16,
-    0.16,
-    0,
-    4,
-    palette.grey,
-    palette.greyShade,
-    palette.greyShade,
-  );
-  for (let i = 0; i < 3; i++) {
-    const bob = Math.sin(t * 1.8 + i + prop.x) * 1.5;
-    const bx = c[0] - 6 + i * 6;
-    const by = c[1] - 40 - (i === 1 ? 7 : 0) + bob;
-    const color = palette.balloons[(i + prop.x) % palette.balloons.length];
-    ctx.strokeStyle = palette.metalShade;
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(c[0], c[1] - 4);
-    ctx.quadraticCurveTo(bx, by + 18, bx, by + 7);
-    ctx.stroke();
-    oval(ctx, bx, by, 5, 6.5, color);
-    oval(ctx, bx - 1.8, by - 2.5, 1.4, 2, 'rgba(255,255,255,0.6)');
-    poly(
-      ctx,
-      [
-        [bx - 1, by + 7],
-        [bx + 1, by + 7],
-        [bx, by + 6],
-      ],
-      color,
-    );
-  }
 }
 
 /** How high a billboard's sign stands, to the bottom of its board. */
@@ -1313,31 +1724,43 @@ function billboard(ctx: Ctx, prop: Prop, t: number) {
 /** How high the top of a bunting pole is. */
 const POLE_HEIGHT = 44;
 
-function buntingPole(ctx: Ctx, prop: Prop) {
+/** A timber post along the market route, with a lantern hung from an arm at the top. */
+function buntingPole(ctx: Ctx, prop: Prop, t: number) {
   const [x, y] = at(prop.x + 0.5, prop.y + 0.5);
   oval(ctx, x + 2, y + 1, 4, 1.6, palette.shadow);
   poly(
     ctx,
     [
-      [x - 1.3, y],
-      [x + 1.3, y],
-      [x + 1.3, y - POLE_HEIGHT],
-      [x - 1.3, y - POLE_HEIGHT],
+      [x - 1.4, y],
+      [x + 1.4, y],
+      [x + 1.4, y - POLE_HEIGHT],
+      [x - 1.4, y - POLE_HEIGHT],
     ],
-    palette.cream,
+    palette.wood,
   );
-  for (let z = 4; z < POLE_HEIGHT; z += 8)
-    poly(
-      ctx,
-      [
-        [x - 1.3, y - z],
-        [x + 1.3, y - z - 2],
-        [x + 1.3, y - z - 5],
-        [x - 1.3, y - z - 3],
-      ],
-      palette.red,
-    );
-  knob(ctx, x, y - POLE_HEIGHT - 1);
+  poly(
+    ctx,
+    [
+      [x + 0.4, y],
+      [x + 1.4, y],
+      [x + 1.4, y - POLE_HEIGHT],
+      [x + 0.4, y - POLE_HEIGHT],
+    ],
+    palette.woodDark,
+  );
+  oval(ctx, x, y - POLE_HEIGHT - 0.5, 2.2, 1.2, palette.snow);
+  // Variant 0 stands left of the avenue, so its lantern hangs out to the right.
+  const side = prop.variant === 0 ? 1 : -1;
+  stroke(
+    ctx,
+    [
+      [x, y - POLE_HEIGHT + 6],
+      [x + side * 7, y - POLE_HEIGHT + 6],
+    ],
+    palette.woodDark,
+    1.4,
+  );
+  lantern(ctx, [x + side * 6, y - POLE_HEIGHT + 10], t + prop.x + prop.y, false);
 }
 
 /** Bunting between the poles, skipping any strung outside the view. */
@@ -1384,7 +1807,7 @@ function strawTarget(ctx: Ctx, x: number, y: number, z: number) {
     oval(ctx, 0, 0, 10, 10, palette.strawShade);
     oval(ctx, -0.6, -0.6, 9, 9, palette.straw);
     oval(ctx, -0.6, -0.6, 6, 6, palette.cream);
-    oval(ctx, -0.6, -0.6, 3.6, 3.6, palette.red);
+    oval(ctx, -0.6, -0.6, 3.6, 3.6, palette.redShade);
     oval(ctx, -0.6, -0.6, 1.4, 1.4, palette.gold);
     ctx.strokeStyle = palette.strawShade;
     ctx.lineWidth = 0.5;
@@ -1495,53 +1918,23 @@ function leanTo(ctx: Ctx, prop: Prop) {
 
 // ── Booths ────────────────────────────────────────────────────────────────
 
-/** Timber stalls, each under a different wool awning. */
-const BOOTH_SCHEMES = [
-  {
-    wall: palette.woodLight,
-    wallShade: palette.wood,
-    awning: [palette.grey, palette.cream],
-    awningShade: [palette.greyShade, palette.creamShade],
-  },
-  {
-    wall: palette.wood,
-    wallShade: palette.woodDark,
-    awning: [palette.red, palette.cream],
-    awningShade: [palette.redShade, palette.creamShade],
-  },
-  {
-    wall: palette.woodLight,
-    wallShade: palette.wood,
-    awning: [palette.straw, palette.cream],
-    awningShade: [palette.strawShade, palette.creamShade],
-  },
-  {
-    wall: palette.wood,
-    wallShade: palette.woodDark,
-    awning: [palette.red, palette.grey],
-    awningShade: [palette.redShade, palette.greyShade],
-  },
-] as const;
+/** Timber stalls, each under a plain awning of a different wool. */
+const BOOTH_SCHEMES = palette.wool.map((awning, i) => ({
+  wall: i % 2 === 0 ? palette.woodLight : palette.wood,
+  wallShade: i % 2 === 0 ? palette.wood : palette.woodDark,
+  awning,
+  awningShade: palette.woolShade[i],
+}));
 const CLOSED_SCHEME = {
   wall: palette.closed,
   wallShade: palette.closedShade,
-  awning: [palette.closed, palette.metal],
-  awningShade: [palette.closedShade, palette.metalShade],
+  awning: palette.closed,
+  awningShade: palette.closedShade,
 } as const;
 
 const BOOTH_WALL = 34;
 /** How far above a booth's footprint its sign hangs. */
 export const BOOTH_SIGN_HEIGHT = BOOTH_WALL + 22;
-
-function target(ctx: Ctx, r: number) {
-  const rings = [palette.red, palette.cream, palette.red, palette.cream];
-  rings.forEach((color, i) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * (1 - i / rings.length), 0, Math.PI * 2);
-    ctx.fill();
-  });
-}
 
 /** A lantern hanging from a hook at screen point `p`, with warm light round it. */
 function lantern(ctx: Ctx, p: Pt, t: number, bright: boolean) {
@@ -1606,7 +1999,7 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
       for (let i = 0; i < 4; i++) {
         const p = at(lerp(a.x, b.x, (i + 0.5) / 4), lerp(a.y, b.y, (i + 0.5) / 4), 13);
         const hop = Math.sin(t * 2 + i + slot.index + side) > 0.9 ? 1.5 : 0;
-        const color = palette.balloons[(i + side + slot.index) % palette.balloons.length];
+        const color = palette.prizes[(i + side + slot.index) % palette.prizes.length];
         oval(ctx, p[0], p[1] - hop, 2.6, 2.6, color);
         oval(ctx, p[0] - 1.6, p[1] - 2.4 - hop, 1, 1, color);
         oval(ctx, p[0] + 1.6, p[1] - 2.4 - hop, 1, 1, color);
@@ -1662,54 +2055,50 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
     palette.snowShade,
   );
 
-  // Striped awnings over each window.
+  // Timber uprights hold up the front edge of the awnings over a stall that's open.
   const reach = open ? 0.42 : 0.12;
-  const strips = 8;
-  for (let i = 0; i < strips; i++) {
-    const ya = lerp(y1 + 0.06, y0 - 0.06, i / strips);
-    const yb = lerp(y1 + 0.06, y0 - 0.06, (i + 1) / strips);
-    poly(
-      ctx,
-      [
-        at(x1 + 0.06, ya, wall),
-        at(x1 + 0.06, yb, wall),
-        at(x1 + 0.06 + reach, yb, wall - 8),
-        at(x1 + 0.06 + reach, ya, wall - 8),
-      ],
-      scheme.awningShade[i % 2],
-    );
+  const front = y1 + 0.06 + reach;
+  const side = x1 + 0.06 + reach;
+  if (open) {
+    for (const [px, py] of [
+      [x0 - 0.02, front - 0.04],
+      [x1 + 0.02, front - 0.04],
+      [side - 0.04, y0 - 0.02],
+    ])
+      box(ctx, px, py, 0.07, 0.07, 0, wall - 8, palette.woodLight, palette.wood, palette.woodDark);
   }
-  scallops(
+  // Plain wool awnings over each window, with a darker hem.
+  poly(
     ctx,
-    { x: x1 + 0.06 + reach, y: y1 + 0.06 },
-    { x: x1 + 0.06 + reach, y: y0 - 0.06 },
-    wall - 8,
-    strips,
-    2.5,
+    [
+      at(x1 + 0.06, y1 + 0.06, wall),
+      at(x1 + 0.06, y0 - 0.06, wall),
+      at(side, y0 - 0.06, wall - 8),
+      at(side, y1 + 0.06, wall - 8),
+    ],
     scheme.awningShade,
   );
-  for (let i = 0; i < strips; i++) {
-    const xa = lerp(x0 - 0.06, x1 + 0.06, i / strips);
-    const xb = lerp(x0 - 0.06, x1 + 0.06, (i + 1) / strips);
-    poly(
-      ctx,
-      [
-        at(xa, y1 + 0.06, wall),
-        at(xb, y1 + 0.06, wall),
-        at(xb, y1 + 0.06 + reach, wall - 8),
-        at(xa, y1 + 0.06 + reach, wall - 8),
-      ],
-      scheme.awning[i % 2],
-    );
-  }
-  scallops(
+  poly(
     ctx,
-    { x: x0 - 0.06, y: y1 + 0.06 + reach },
-    { x: x1 + 0.06, y: y1 + 0.06 + reach },
-    wall - 8,
-    strips,
-    2.5,
+    [
+      at(x0 - 0.06, y1 + 0.06, wall),
+      at(x1 + 0.06, y1 + 0.06, wall),
+      at(x1 + 0.06, front, wall - 8),
+      at(x0 - 0.06, front, wall - 8),
+    ],
     scheme.awning,
+  );
+  stroke(
+    ctx,
+    [at(side, y1 + 0.06, wall - 8.5), at(side, y0 - 0.06, wall - 8.5)],
+    palette.woodDark,
+    1,
+  );
+  stroke(
+    ctx,
+    [at(x0 - 0.06, front, wall - 8.5), at(x1 + 0.06, front, wall - 8.5)],
+    scheme.awningShade,
+    1.4,
   );
 
   // Snow along the top of each awning, where it meets the roof.
@@ -1728,8 +2117,6 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
 
   // Lanterns hang at the front corners of a stall that's open to play.
   if (open) {
-    const front = y1 + 0.06 + reach;
-    const side = x1 + 0.06 + reach;
     for (const [lx, ly] of [
       [x0 + 0.05, front],
       [side, front],
@@ -1739,36 +2126,22 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
     }
   }
 
-  // The sign on the roof, with the game's name on it.
+  // A painted board on the roof, with the game's name on it.
   const signAt = at(x0 + s / 2, y0 + s / 2, BOOTH_SIGN_HEIGHT - 6);
   onPlane(ctx, signAt, () => {
     ctx.fillStyle = palette.woodDark;
     ctx.fillRect(-20, 2, 2, 12);
     ctx.fillRect(18, 2, 2, 12);
-    if (open) {
-      ctx.save();
-      ctx.translate(0, -18);
-      target(ctx, 9);
-      ctx.restore();
-    }
     signBoard(
       ctx,
       name,
       60,
       16,
       open
-        ? { board: palette.cream, edge: palette.red, text: palette.red }
+        ? { board: palette.cream, edge: palette.woodDark, text: palette.ink }
         : { board: palette.metal, edge: palette.closedShade, text: palette.closedShade },
       glow,
     );
-    if (open) {
-      for (let i = 0; i < 8; i++) {
-        ctx.fillStyle = Math.sin(t * 5 + i * 1.3) > -0.2 ? palette.gold : palette.goldShade;
-        ctx.beginPath();
-        ctx.arc(-28 + i * (56 / 7), -10, 1.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
   });
 }
 
@@ -1792,17 +2165,18 @@ export function boothBounds(slot: BoothSlot): Box {
 }
 
 const PROP_HEIGHTS: Record<Prop['kind'], number> = {
-  'big-top': 100,
-  'round-tent': 80,
+  'great-hall': 96,
+  storehouse: 78,
   'peaked-tent': 56,
   'lean-to': 60,
-  carousel: 86,
+  'heart-tree': 92,
+  'low-wall': 12,
   wagon: 38,
   cart: 50,
   'ticket-booth': 46,
   bench: 16,
   planter: 22,
-  balloons: 52,
+  supplies: 24,
   'bunting-pole': 0,
   billboard: BILLBOARD_HEIGHT + 40,
 };
@@ -1846,7 +2220,7 @@ export function visitorLook(n: number): Look {
 export const PLAYER_LOOK: Look = {
   skin: palette.skins[0],
   hair: palette.hairs[2],
-  shirt: palette.red,
+  shirt: palette.redShade,
   pants: palette.pants[0],
   fur: palette.furs[1],
   cap: palette.gold,
@@ -2032,56 +2406,22 @@ export function drawCloud(ctx: Ctx, x: number, y: number, size: number) {
   ctx.fill();
 }
 
-export interface Floater {
-  x: number;
-  y: number;
-  age: number;
-  color: string;
-}
-
-/** Balloons someone let go of, drifting up into the sky. */
-export function drawFloaters(ctx: Ctx, floaters: readonly Floater[]) {
-  for (const f of floaters) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, 6 - f.age));
-    const sway = Math.sin(f.age * 2) * 3;
-    ctx.strokeStyle = palette.metalShade;
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(f.x + sway, f.y + 7);
-    ctx.quadraticCurveTo(f.x + sway - 3, f.y + 13, f.x + sway, f.y + 18);
-    ctx.stroke();
-    oval(ctx, f.x + sway, f.y, 5, 6.5, f.color);
-    oval(ctx, f.x + sway - 1.8, f.y - 2.5, 1.4, 2, 'rgba(255,255,255,0.6)');
-  }
-  ctx.globalAlpha = 1;
-}
-
 // ── Everything else ───────────────────────────────────────────────────────
 
 export function drawProp(ctx: Ctx, prop: Prop, t: number) {
   switch (prop.kind) {
-    case 'big-top':
-      return bigTop(ctx, prop, t);
-    case 'round-tent': {
-      const colors = TENT_COLORS[prop.variant % TENT_COLORS.length];
-      return roundTent(
-        ctx,
-        prop.x + prop.w / 2,
-        prop.y + prop.h / 2,
-        1.55,
-        30,
-        34,
-        colors,
-        t,
-        prop.variant % 2 ? palette.grey : palette.gold,
-      );
-    }
+    case 'great-hall':
+      return greatHall(ctx, prop, t);
+    case 'storehouse':
+      return storehouse(ctx, prop);
     case 'peaked-tent':
       return peakedTent(ctx, prop, t);
     case 'lean-to':
       return leanTo(ctx, prop);
-    case 'carousel':
-      return carousel(ctx, prop, t);
+    case 'heart-tree':
+      return heartTree(ctx, prop, t);
+    case 'low-wall':
+      return lowWall(ctx, prop);
     case 'wagon':
       return wagon(ctx, prop);
     case 'cart':
@@ -2092,10 +2432,10 @@ export function drawProp(ctx: Ctx, prop: Prop, t: number) {
       return bench(ctx, prop);
     case 'planter':
       return planter(ctx, prop);
-    case 'balloons':
-      return balloons(ctx, prop, t);
+    case 'supplies':
+      return supplies(ctx, prop);
     case 'bunting-pole':
-      return buntingPole(ctx, prop);
+      return buntingPole(ctx, prop, t);
     case 'billboard':
       return billboard(ctx, prop, t);
   }

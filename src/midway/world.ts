@@ -36,17 +36,18 @@ export interface BoothSlot extends Rect {
 }
 
 export type PropKind =
-  | 'big-top'
-  | 'round-tent'
+  | 'great-hall'
+  | 'storehouse'
   | 'peaked-tent'
   | 'lean-to'
-  | 'carousel'
+  | 'heart-tree'
+  | 'low-wall'
   | 'wagon'
   | 'cart'
   | 'ticket-booth'
   | 'bench'
   | 'planter'
-  | 'balloons'
+  | 'supplies'
   | 'bunting-pole'
   | 'billboard';
 
@@ -67,12 +68,32 @@ export interface MidwayMap {
   props: Prop[];
   /** Pairs of poles with a string of bunting hung between them. */
   bunting: [Point, Point][];
+  /** Where traffic has shaped the snow, for drawing. */
+  tracks: Tracks;
   /** The first x of the two-tile avenue; the gate sits at its south end. */
   avenueX: number;
   spawn: Point;
 }
 
-export const CART_KINDS = ['Popcorn', 'Cotton candy', 'Ice cream', 'Drinks'] as const;
+/**
+ * The marks people and carts leave in the snow. Each route is a line of tile
+ * positions, drawn differently so they read apart.
+ */
+export interface Tracks {
+  /** The centre line of a cart's two wheel ruts, from the gate to a storehouse door. */
+  ruts: Point[];
+  /** A narrow boot trail to the archery shelter. */
+  trail: Point[];
+  /** The one way into the godswood, up to the heart tree. */
+  godswood: Point[];
+  /** Trampled slush in front of the stalls people queue at. */
+  queues: Rect[];
+}
+
+/** The market stalls, by cart variant. */
+export const CART_KINDS = ['Baker', 'Broth', 'Cooper'] as const;
+/** What's stacked beside each kind of stall, by the same variant: flour sacks, split firewood, staves and hoops. */
+export const SUPPLY_KINDS = ['Flour', 'Firewood', 'Staves'] as const;
 
 const MAP_WIDTH = 24;
 const AVENUE_X = 11;
@@ -124,6 +145,8 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     { x: 1, y: 6, w: width - 2, h: 2 },
     { x: 1, y: avenueEnd, w: width - 2, h: 2 },
     { x: AVENUE_X - 3, y: height - 4, w: 8, h: 3 },
+    // The carts' road down from the front cross path to the storehouse by the gate.
+    { x: AVENUE_X - 5, y: entrance, w: 2, h: 3 },
   ];
   for (const path of paths) {
     for (let y = path.y; y < path.y + path.h; y++) {
@@ -137,16 +160,16 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     block({ x, y, w, h });
   };
 
-  // Along the back: tents and rides round the big top at the head of the avenue.
-  add('round-tent', 1, 1, 4, 4, 0);
+  // Along the back: the great hall against the far wall at the head of the
+  // avenue, with storehouses and the archery shelter either side.
+  add('storehouse', 1, 1, 4, 4, 0);
   add('lean-to', 6, 1, 4, 3);
-  add('big-top', AVENUE_X - 1, 1, 4, 4);
+  add('great-hall', AVENUE_X - 1, 1, 4, 4);
   add('peaked-tent', 15, 1, 4, 3, 0);
-  add('round-tent', 19, 1, 4, 4, 1);
+  add('storehouse', 19, 1, 4, 4, 1);
   add('planter', 5, 5);
   add('planter', 9, 5);
   add('planter', 14, 5);
-  add('balloons', 18, 5);
 
   const booths: BoothSlot[] = [];
   for (let index = 0; index < rows * 2; index++) {
@@ -163,15 +186,15 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     block(booth);
   }
 
-  // Poles either side of the avenue between booth rows, with bunting strung
+  // Lantern posts either side of the avenue between booth rows, with bunting strung
   // across the avenue and along it.
   const bunting: [Point, Point][] = [];
   for (let row = 0; row <= rows; row++) {
     const y = FIRST_ROW_Y - 1 + row * ROW_SPACING;
     const left = { x: AVENUE_X - 1, y };
     const right = { x: AVENUE_X + 2, y };
-    add('bunting-pole', left.x, left.y);
-    add('bunting-pole', right.x, right.y);
+    add('bunting-pole', left.x, left.y, 1, 1, 0);
+    add('bunting-pole', right.x, right.y, 1, 1, 1);
     bunting.push([left, right]);
     if (row > 0) {
       bunting.push([{ x: left.x, y: y - ROW_SPACING }, left]);
@@ -179,39 +202,78 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     }
   }
 
-  // Beside the booths: wagons and carts on the left, a tent and carts on the right.
+  // Beside the booths: the market stalls, each with its supplies stacked by it.
   const side = FIRST_ROW_Y;
   // A billboard for AI DevCon London, rising above the peaked tent on the right.
   add('billboard', 19, side - 1, 3, 1);
   add('wagon', 2, side, 3, 1, 0);
   add('wagon', 2, side + 2, 3, 1, 1);
   add('cart', 6, side, 1, 1, 0);
+  add('supplies', 6, side + 1, 1, 1, 0);
   add('bench', 5, side + 3);
-  add('balloons', 1, side + 4);
   add('planter', 6, side + 5);
   add('peaked-tent', 18, side, 4, 3, 1);
   add('cart', 17, side + 4, 1, 1, 1);
-  add('cart', 21, side + 4, 1, 1, 2);
+  add('supplies', 18, side + 4, 1, 1, 1);
+  add('cart', 21, side + 4, 1, 1, 0);
+  add('supplies', 22, side + 4, 1, 1, 0);
   add('bench', 19, side + 5);
   // Each extra row of booths gets a little more scenery beside it.
   for (let band = 2; band < rows; band++) {
     const y = side + band * ROW_SPACING;
+    const kind = band % CART_KINDS.length;
     add('planter', 2, y);
     add('bench', 4, y + 1);
-    add('balloons', 6, y + 2);
-    add('cart', 18, y + 1, 1, 1, band % CART_KINDS.length);
+    add('cart', 18, y + 1, 1, 1, kind);
+    add('supplies', 19, y + 1, 1, 1, kind);
     add('planter', 21, y);
     add('bench', 20, y + 2);
   }
 
-  // By the gate.
-  add('round-tent', 2, entrance, 4, 4, 2);
-  add('cart', 7, entrance + 1, 1, 1, 3);
+  // By the gate: a storehouse the carts drive up to, with the cooper at the foot of its road.
+  const storehouse = { x: 2, y: entrance, w: 4, h: 4 };
+  add('storehouse', storehouse.x, storehouse.y, storehouse.w, storehouse.h, 2);
+  add('cart', 7, entrance + 3, 1, 1, 2);
+  add('supplies', 6, entrance + 3, 1, 1, 2);
   add('ticket-booth', AVENUE_X - 2, height - 2);
-  add('carousel', 17, entrance, 4, 4);
-  add('balloons', 22, entrance + 4);
   add('planter', 15, entrance);
   add('planter', 1, height - 2);
+
+  // The godswood fills the corner right of the gate: a low stone wall round
+  // the heart tree, open on one side to the square inside the gate.
+  const plazaY = height - 4;
+  for (let x = 16; x < width - 1; x++) add('low-wall', x, entrance, 1, 1, 0);
+  for (let y = entrance + 1; y < height - 1; y++) if (y !== plazaY) add('low-wall', 16, y, 1, 1, 1);
+  add('heart-tree', 19, entrance + 2, 2, 2);
+
+  const door = { x: storehouse.x + storehouse.w, y: storehouse.y + storehouse.h / 2 };
+  const tracks: Tracks = {
+    // Up the avenue from the gate, along the front cross path and down the road.
+    ruts: [
+      { x: AVENUE_X + 1.2, y: height - 0.3 },
+      { x: AVENUE_X + 1.2, y: avenueEnd + 2.4 },
+      { x: AVENUE_X + 0.3, y: avenueEnd + 0.9 },
+      { x: AVENUE_X - 3, y: avenueEnd + 0.9 },
+      { x: door.x + 1.1, y: avenueEnd + 1.6 },
+      { x: door.x + 0.7, y: door.y - 0.6 },
+      door,
+    ],
+    trail: [
+      { x: 7.4, y: 6.6 },
+      { x: 7.75, y: 5.5 },
+      { x: 7.4, y: 4.6 },
+      { x: 7.6, y: 3.7 },
+    ],
+    godswood: [
+      { x: 15.3, y: plazaY + 0.5 },
+      { x: 16.5, y: plazaY + 0.5 },
+      { x: 17.6, y: plazaY + 0.55 },
+      { x: 18.7, y: plazaY + 0.75 },
+    ],
+    queues: booths
+      .filter((b) => b.gameId)
+      .map((b) => ({ x: b.x - 0.2, y: b.y + b.h, w: b.w + 0.4, h: 0.9 })),
+  };
 
   return {
     width,
@@ -222,6 +284,7 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     booths,
     props,
     bunting,
+    tracks,
     avenueX: AVENUE_X,
     // Just inside the gate, off to the side so the arch doesn't hide the player.
     spawn: { x: AVENUE_X + 3.5, y: height - 3 },

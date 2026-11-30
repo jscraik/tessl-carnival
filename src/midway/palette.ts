@@ -30,8 +30,18 @@ export const palette = {
   pineLight: '#557a66',
   shadow: 'rgba(40, 56, 80, 0.22)',
 
+  /** The strongest red, kept for the heart tree's leaves. */
   red: colors.stripeA,
   redShade: '#8a1c2c',
+  /** A weirwood's bone-white bark. */
+  bark: '#ece7dc',
+  barkShade: '#c4bcae',
+  /** Plain undyed and plant-dyed wool, for the stall awnings. */
+  wool: ['#7d8a78', '#8c7a62', '#6f7f93', '#9a8466'],
+  woolShade: ['#636f60', '#71614c', '#58667a', '#7c6950'],
+  /** Grey slush where the snow has been trampled and half melted. */
+  slush: '#a3a39f',
+  slushDark: '#8a8780',
   cream: colors.stripeB,
   creamShade: '#cdd6df',
   gold: colors.accent,
@@ -61,10 +71,11 @@ export const palette = {
   skins: ['#f1c27d', '#c68642', '#8d5524', '#e0ac69', '#ffdbac'],
   hairs: ['#3b2219', '#1b1b22', '#a55728', '#d8c07a', '#6b4429'],
   /** Wool cloaks in undyed and plant-dyed shades. */
-  shirts: ['#6e7a88', '#7a5536', '#4f6b5a', colors.stripeA, '#8a7a66', '#5a5f7a'],
+  shirts: ['#6e7a88', '#7a5536', '#4f6b5a', '#8a1c2c', '#8a7a66', '#5a5f7a'],
   pants: ['#2f3440', '#3b3229', '#4a4a52'],
   /** The fur collars on the cloaks. */
   furs: ['#d9d2c5', '#8a7560', '#5a4a3a'],
-  bunting: [colors.stripeA, '#6e7a88', colors.stripeB, '#55606d'],
-  balloons: [colors.stripeA, colors.accent, '#6e7a88', colors.water, colors.stripeB],
+  bunting: ['#8c7a62', '#6e7a88', colors.stripeB, '#55606d'],
+  /** The prizes on a stall's counter. */
+  prizes: ['#8c7a62', colors.accent, '#6e7a88', colors.water, colors.stripeB],
 } as const;
