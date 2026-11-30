@@ -48,8 +48,7 @@ export type PropKind =
   | 'bench'
   | 'planter'
   | 'supplies'
-  | 'bunting-pole'
-  | 'billboard';
+  | 'bunting-pole';
 
 export interface Prop extends Rect {
   kind: PropKind;
@@ -116,8 +115,8 @@ export function seededRandom(seed: number): () => number {
 /**
  * Lays out the midway for a list of games. Booths line both sides of the
  * avenue, two per row starting by the gate, and the avenue grows as games are
- * added. Slots without a game become "coming soon" booths. Tents, rides and
- * carts fill the space around them.
+ * added. Slots without a game become "coming soon" booths. Timber halls, the
+ * heart tree, stalls and carts fill the space around them.
  */
 export function layoutMidway(gameIds: readonly string[]): MidwayMap {
   const rows = Math.max(MIN_ROWS, Math.ceil(gameIds.length / 2));
@@ -204,8 +203,6 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
 
   // Beside the booths: the market stalls, each with its supplies stacked by it.
   const side = FIRST_ROW_Y;
-  // A billboard for AI DevCon London, rising above the peaked tent on the right.
-  add('billboard', 19, side - 1, 3, 1);
   add('wagon', 2, side, 3, 1, 0);
   add('wagon', 2, side + 2, 3, 1, 1);
   add('cart', 6, side, 1, 1, 0);

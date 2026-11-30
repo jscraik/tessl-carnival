@@ -83,6 +83,16 @@ describe('layoutMidway', () => {
     }
   });
 
+  it('builds the courtyard round a great hall, storehouses and a heart tree', () => {
+    const map = layoutMidway(['water-cannon']);
+    const kinds = map.props.map((prop) => prop.kind);
+    expect(kinds.filter((kind) => kind === 'great-hall')).toHaveLength(1);
+    expect(kinds.filter((kind) => kind === 'storehouse')).toHaveLength(3);
+    expect(kinds.filter((kind) => kind === 'heart-tree')).toHaveLength(1);
+    const hall = map.props.find((prop) => prop.kind === 'great-hall')!;
+    expect(hall.x + hall.w / 2).toBe(map.avenueX + 1);
+  });
+
   it('puts the great hall against the far wall, at the head of the avenue', () => {
     const map = layoutMidway(['water-cannon']);
     const hall = map.props.find((p) => p.kind === 'great-hall')!;
