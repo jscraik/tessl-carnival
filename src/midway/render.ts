@@ -2185,20 +2185,42 @@ const PROP_HEIGHTS: Record<Prop['kind'], number> = {
   bench: 16,
   planter: 22,
   supplies: 24,
-  'bunting-pole': 0,
+  'bunting-pole': POLE_HEIGHT,
 };
+
+/**
+ * How far an avenue post's lantern glow reaches sideways from the post: the
+ * lantern hangs 6 px out and its glow is up to 16 px across, with flicker.
+ */
+const POST_LANTERN_REACH = 6 + 16 * 1.08;
+
+/**
+ * How far the heart tree reaches sideways from its trunk: its crown spreads
+ * 45 px, and its shadow falls 10 px to the right of that.
+ */
+const HEART_TREE_REACH = 2 * ISO_RX + 10;
 
 /** Roughly the screen box a prop is drawn in. */
 export function propBounds(prop: Prop): Box {
   const c = toScreen(prop.x + prop.w / 2, prop.y + prop.h / 2);
   const half = ((prop.w + prop.h) * 16) / 2;
   const footprint = ((prop.w + prop.h) * 8) / 2;
-  return {
+  const box = {
     left: c.x - half,
     right: c.x + half,
     top: c.y - footprint - PROP_HEIGHTS[prop.kind],
     bottom: c.y + footprint,
   };
+  if (prop.kind === 'bunting-pole') {
+    // Variant 0 hangs its lantern out to the right, the other to the left.
+    if (prop.variant === 0) box.right = Math.max(box.right, c.x + POST_LANTERN_REACH);
+    else box.left = Math.min(box.left, c.x - POST_LANTERN_REACH);
+  }
+  if (prop.kind === 'heart-tree') {
+    box.left = Math.min(box.left, c.x - HEART_TREE_REACH);
+    box.right = Math.max(box.right, c.x + HEART_TREE_REACH);
+  }
+  return box;
 }
 
 // ── People ────────────────────────────────────────────────────────────────
