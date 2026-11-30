@@ -1975,6 +1975,16 @@ export function boothBounds(slot: BoothSlot): Box {
   return { left: c.x - 58, right: c.x + 58, top: c.y - BOOTH_SIGN_HEIGHT - 30, bottom: c.y + 22 };
 }
 
+/**
+ * The screen box a click picks a booth in: the booth and its sign, without
+ * the lantern light, so a click on a rear booth's sign never lands on the
+ * booth in front of it.
+ */
+export function boothHitBounds(slot: BoothSlot): Box {
+  const c = toScreen(slot.x + 1, slot.y + 1);
+  return { left: c.x - 32, right: c.x + 32, top: c.y - BOOTH_SIGN_HEIGHT - 30, bottom: c.y + 18 };
+}
+
 const PROP_HEIGHTS: Record<Prop['kind'], number> = {
   'great-hall': 110,
   storehouse: 60,
