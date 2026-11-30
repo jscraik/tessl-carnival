@@ -28,6 +28,13 @@ export const palette = {
   pine: '#3f5e4f',
   pineDark: '#2c4639',
   pineLight: '#557a66',
+  /** The heart tree: a weirwood's white bark and red leaves. */
+  bark: '#ece7de',
+  barkShade: '#c8beb0',
+  barkDark: '#9c8f80',
+  leaf: colors.stripeA,
+  leafShade: '#8a1c2c',
+  leafLight: '#d0485a',
   shadow: 'rgba(40, 56, 80, 0.22)',
 
   red: colors.stripeA,

@@ -36,19 +36,18 @@ export interface BoothSlot extends Rect {
 }
 
 export type PropKind =
-  | 'big-top'
-  | 'round-tent'
+  | 'great-hall'
+  | 'storehouse'
   | 'peaked-tent'
   | 'lean-to'
-  | 'carousel'
+  | 'heart-tree'
   | 'wagon'
   | 'cart'
   | 'ticket-booth'
   | 'bench'
   | 'planter'
   | 'balloons'
-  | 'bunting-pole'
-  | 'billboard';
+  | 'bunting-pole';
 
 export interface Prop extends Rect {
   kind: PropKind;
@@ -95,8 +94,8 @@ export function seededRandom(seed: number): () => number {
 /**
  * Lays out the midway for a list of games. Booths line both sides of the
  * avenue, two per row starting by the gate, and the avenue grows as games are
- * added. Slots without a game become "coming soon" booths. Tents, rides and
- * carts fill the space around them.
+ * added. Slots without a game become "coming soon" booths. Timber halls, the
+ * heart tree, stalls and carts fill the space around them.
  */
 export function layoutMidway(gameIds: readonly string[]): MidwayMap {
   const rows = Math.max(MIN_ROWS, Math.ceil(gameIds.length / 2));
@@ -137,12 +136,12 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     block({ x, y, w, h });
   };
 
-  // Along the back: tents and rides round the big top at the head of the avenue.
-  add('round-tent', 1, 1, 4, 4, 0);
+  // Along the back: storehouses and stalls round the great hall at the head of the avenue.
+  add('storehouse', 1, 1, 4, 4, 0);
   add('lean-to', 6, 1, 4, 3);
-  add('big-top', AVENUE_X - 1, 1, 4, 4);
+  add('great-hall', AVENUE_X - 1, 1, 4, 4);
   add('peaked-tent', 15, 1, 4, 3, 0);
-  add('round-tent', 19, 1, 4, 4, 1);
+  add('storehouse', 19, 1, 4, 4, 1);
   add('planter', 5, 5);
   add('planter', 9, 5);
   add('planter', 14, 5);
@@ -181,8 +180,6 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
 
   // Beside the booths: wagons and carts on the left, a tent and carts on the right.
   const side = FIRST_ROW_Y;
-  // A billboard for AI DevCon London, rising above the peaked tent on the right.
-  add('billboard', 19, side - 1, 3, 1);
   add('wagon', 2, side, 3, 1, 0);
   add('wagon', 2, side + 2, 3, 1, 1);
   add('cart', 6, side, 1, 1, 0);
@@ -205,10 +202,10 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
   }
 
   // By the gate.
-  add('round-tent', 2, entrance, 4, 4, 2);
+  add('storehouse', 2, entrance, 4, 4, 2);
   add('cart', 7, entrance + 1, 1, 1, 3);
   add('ticket-booth', AVENUE_X - 2, height - 2);
-  add('carousel', 17, entrance, 4, 4);
+  add('heart-tree', 17, entrance, 4, 4);
   add('balloons', 22, entrance + 4);
   add('planter', 15, entrance);
   add('planter', 1, height - 2);

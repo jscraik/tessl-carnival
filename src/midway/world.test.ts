@@ -75,11 +75,33 @@ describe('layoutMidway', () => {
     }
   });
 
-  it('keeps the avenue clear from the gate to the big top', () => {
+  it('keeps the avenue clear from the gate to the great hall', () => {
     const map = layoutMidway(['water-cannon']);
     for (let y = 6; y < map.height - 1; y++) {
       expect(isBlocked(map, map.avenueX, y)).toBe(false);
       expect(isBlocked(map, map.avenueX + 1, y)).toBe(false);
+    }
+  });
+
+  it('builds the courtyard round a great hall, storehouses and a heart tree', () => {
+    const map = layoutMidway(['water-cannon']);
+    const kinds = map.props.map((prop) => prop.kind);
+    expect(kinds.filter((kind) => kind === 'great-hall')).toHaveLength(1);
+    expect(kinds.filter((kind) => kind === 'storehouse')).toHaveLength(3);
+    expect(kinds.filter((kind) => kind === 'heart-tree')).toHaveLength(1);
+    const hall = map.props.find((prop) => prop.kind === 'great-hall')!;
+    expect(hall.x + hall.w / 2).toBe(map.avenueX + 1);
+  });
+
+  it('leaves room to walk behind the heart tree and the storehouse by the gate', () => {
+    const map = layoutMidway(['water-cannon', 'ring-toss']);
+    for (const kind of ['heart-tree', 'storehouse'] as const) {
+      const prop = map.props.filter((p) => p.kind === kind).at(-1)!;
+      for (let x = prop.x; x < prop.x + prop.w; x++) {
+        const behind = { x: x + 0.5, y: prop.y - 0.5 };
+        expect(canStand(map, behind.x, behind.y), `${kind} at ${x}`).toBe(true);
+        expect(findPath(map, map.spawn, behind), `${kind} at ${x}`).toBeDefined();
+      }
     }
   });
 
