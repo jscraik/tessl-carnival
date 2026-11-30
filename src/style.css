@@ -16,6 +16,14 @@ a {
   color: var(--color-accent);
 }
 
+/* Lantern-gold focus rings, clear against the snow and the night-blue panels. */
+a:focus-visible,
+canvas:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .awning {
   padding: 20px 16px 28px;
   text-align: center;
@@ -239,6 +247,10 @@ kbd {
   color: var(--color-background);
   font-weight: bold;
   text-decoration: none;
+}
+
+.play:focus-visible {
+  outline-color: var(--color-text);
 }
 
 .play[hidden] {

@@ -39,7 +39,7 @@ export type PropKind =
   | 'big-top'
   | 'round-tent'
   | 'peaked-tent'
-  | 'ferris-wheel'
+  | 'lean-to'
   | 'carousel'
   | 'wagon'
   | 'cart'
@@ -113,7 +113,7 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     }
   };
 
-  // A hedge runs round the edge; the outermost ring of tiles is the hedge.
+  // A stone wall runs round the edge; the outermost ring of tiles is the wall.
   block({ x: 0, y: 0, w: width, h: 1 });
   block({ x: 0, y: height - 1, w: width, h: 1 });
   block({ x: 0, y: 0, w: 1, h: height });
@@ -139,7 +139,7 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
 
   // Along the back: tents and rides round the big top at the head of the avenue.
   add('round-tent', 1, 1, 4, 4, 0);
-  add('ferris-wheel', 6, 1, 4, 3);
+  add('lean-to', 6, 1, 4, 3);
   add('big-top', AVENUE_X - 1, 1, 4, 4);
   add('peaked-tent', 15, 1, 4, 3, 0);
   add('round-tent', 19, 1, 4, 4, 1);
