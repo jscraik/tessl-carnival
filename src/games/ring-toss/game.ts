@@ -73,9 +73,15 @@ export function createState(): RingTossState {
   };
 }
 
-/** Where a throw aimed at the pointer will land, swaying side to side over time. */
+/**
+ * Where a throw aimed at the pointer will land, swaying side to side over time.
+ * Rings only go forwards, so it never lands level with or behind the thrower.
+ */
 export function swayedAim(aimX: number, aimY: number, time: number): { x: number; y: number } {
-  return { x: aimX + Math.sin(time * 3) * SWAY, y: aimY + Math.sin(time * 4.3) * SWAY * 0.5 };
+  return {
+    x: aimX + Math.sin(time * 3) * SWAY,
+    y: Math.min(aimY + Math.sin(time * 4.3) * SWAY * 0.5, THROWER.y - 1),
+  };
 }
 
 /** The bottle whose neck a ring landing at (x, y) goes over, if any. */
@@ -91,7 +97,7 @@ export function toss(state: RingTossState, aimX: number, aimY: number): boolean 
     fromX: THROWER.x,
     fromY: THROWER.y,
     toX: target.x,
-    toY: Math.min(target.y, THROWER.y - 1),
+    toY: target.y,
     age: 0,
   };
   state.ringsLeft -= 1;

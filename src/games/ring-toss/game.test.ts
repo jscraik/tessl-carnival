@@ -61,6 +61,13 @@ describe('ring toss', () => {
     expect(state.ring!.toY).toBeLessThan(THROWER.y);
   });
 
+  it('previews the same landing point the throw uses, even aimed behind the player', () => {
+    const state = createState();
+    const preview = swayedAim(THROWER.x, THROWER.y + 20, state.time);
+    toss(state, THROWER.x, THROWER.y + 20);
+    expect({ x: state.ring!.toX, y: state.ring!.toY }).toEqual(preview);
+  });
+
   it('sways the aim but keeps it near the pointer', () => {
     for (const time of [0, 0.3, 1.7, 5]) {
       const aim = swayedAim(400, 200, time);
