@@ -3,12 +3,11 @@ import {
   archBounds,
   BOOTH_SIGN_HEIGHT,
   boothBounds,
-  boothHitBounds,
+  boothContains,
   drawArch,
   drawBooth,
   drawBunting,
   drawCloud,
-  drawFloaters,
   drawFrontWall,
   drawField,
   drawGroundLayer,
@@ -22,7 +21,6 @@ import {
   visitorLook,
   type Box,
   type Cloud,
-  type Floater,
   type GroundLayer,
 } from './render';
 import {
@@ -97,6 +95,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     })),
   ];
   const strolls = strollTiles(map);
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const visitors = createVisitors(map, 9, Math.random);
   const clouds: Cloud[] = Array.from({ length: 9 }, (_, i) => ({
     x: i / 9 + Math.random() * 0.08,
@@ -104,9 +103,6 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     size: 0.7 + Math.random() * 0.6,
     speed: 3 + Math.random() * 4,
   }));
-  const floaters: Floater[] = [];
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let nextFloater = 2;
   let inReach: BoothSlot | undefined;
   let destination: Point | undefined;
 
@@ -172,10 +168,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   };
   const boothAt = (point: Point) =>
     map.booths
-      .filter((booth) => {
-        const b = boothHitBounds(booth);
-        return point.x >= b.left && point.x <= b.right && point.y >= b.top && point.y <= b.bottom;
-      })
+      .filter((booth) => boothContains(booth, point))
       .sort((a, b) => b.x + b.y - (a.x + a.y))[0];
 
   const walkToBooth = (booth: BoothSlot) => {
@@ -207,27 +200,6 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   window.addEventListener('blur', onBlur);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
-
-  const updateFloaters = (dt: number) => {
-    if (calm) return;
-    nextFloater -= dt;
-    if (nextFloater <= 0) {
-      nextFloater = 4 + Math.random() * 5;
-      const from = strolls[Math.floor(Math.random() * strolls.length)];
-      const p = toScreen(from.x + 0.5, from.y + 0.5);
-      floaters.push({
-        x: p.x,
-        y: p.y - 24,
-        age: 0,
-        color: palette.balloons[Math.floor(Math.random() * palette.balloons.length)],
-      });
-    }
-    for (const f of floaters) {
-      f.age += dt;
-      f.y -= 22 * dt;
-    }
-    floaters.splice(0, floaters.length, ...floaters.filter((f) => f.age < 6));
-  };
 
   const updateCamera = (dt: number) => {
     const focus = toScreen(player.x, player.y);
@@ -364,7 +336,6 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     drawFrontWall(ctx, map);
     if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));
     drawBunting(ctx, map, t, visible);
-    drawFloaters(ctx, floaters);
 
     // The prompt over the booth in reach, at full resolution.
     if (inReach?.gameId) {
@@ -416,7 +387,6 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       options.onReach(reach);
     }
 
-    updateFloaters(dt);
     updateCamera(dt);
     draw(time / 1000);
     frame = requestAnimationFrame(loop);

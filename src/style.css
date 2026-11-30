@@ -24,50 +24,44 @@ canvas:focus-visible {
   border-radius: 4px;
 }
 
-.awning {
-  padding: 20px 16px 28px;
+.sign {
+  position: relative;
+  z-index: 1;
+  padding: 6px 16px;
   text-align: center;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--color-stripeA) 0 48px,
-    var(--color-stripeB) 48px 96px
-  );
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 80%,
-    95% 100%,
-    90% 80%,
-    85% 100%,
-    80% 80%,
-    75% 100%,
-    70% 80%,
-    65% 100%,
-    60% 80%,
-    55% 100%,
-    50% 80%,
-    45% 100%,
-    40% 80%,
-    35% 100%,
-    30% 80%,
-    25% 100%,
-    20% 80%,
-    15% 100%,
-    10% 80%,
-    5% 100%,
-    0 80%
-  );
+  /* Dark timber: planks of the theme's wood, deep in shadow. */
+  background:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 11px,
+      color-mix(in srgb, var(--color-wood) 25%, var(--color-background)) 11px 13px
+    ),
+    color-mix(in srgb, var(--color-wood) 45%, var(--color-background));
+  border-bottom: 3px solid color-mix(in srgb, var(--color-wood) 25%, var(--color-background));
 }
 
 .brand {
+  position: relative;
   display: inline-block;
-  padding: 6px 18px;
-  border-radius: var(--radius);
-  background: var(--color-background);
-  color: var(--color-accent);
-  font-size: 28px;
+  padding: 2px 14px;
+  color: var(--color-stripeB);
+  font-size: 22px;
   font-weight: bold;
+  letter-spacing: 0.04em;
   text-decoration: none;
+}
+
+/* A pale banner hanging from the end of the sign. */
+.brand::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 9px);
+  right: -18px;
+  width: 18px;
+  height: 26px;
+  background: var(--color-stripeB);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  pointer-events: none;
 }
 
 main {
